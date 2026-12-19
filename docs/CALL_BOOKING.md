@@ -44,7 +44,12 @@ Ordinary phone calls on a Nepali SIM can't be read by an app, so the phone's spe
 Tips: use a quiet room, laptop volume high, phone speaker about 30 cm from the laptop. Chrome asks once for the
 microphone. **Practice** mode works with no sign-in and books nothing, so judges can try it on their own laptop.
 
-### 2. Later: a phone line that sends audio to a server (VoIPBin or Asterisk, already in the repo)
+### 2. Later: a real number where the AI picks up by itself (Twilio or Telnyx)
+
+See `docs/PHONE_LINE.md`: the phone company does speech recognition and posts each step to
+`/api/voice/phone/twilio` or `/api/voice/phone/telnyx`; GoRide answers with TwiML. No browser or person is needed.
+
+### 3. Later: a phone line that sends audio to a server (VoIPBin or Asterisk, already in the repo)
 
 When the team has a SIP line or a hosted PBX for the GoRide number (see `docs/VOIPBIN_INTEGRATION.md` and
 `telephony/asterisk/README.md`), the provider does the speech recognition and calls:

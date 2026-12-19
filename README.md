@@ -120,3 +120,6 @@ Drivers see the busiest areas for the next hour and waiting riders who can share
 `POST /api/places/understand` turns a spoken or typed place description ("Rani Mandir pachhadi", "ट्राफिक चोकबाट कोशी अस्पताल") into coordinates, a confidence score and candidate places, offline and without the database. See [docs/PLACE_AI.md](docs/PLACE_AI.md) for the request and response, and how to rebuild the map data.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL) 1.0.
+
+### Book by a plain phone call
+A rider with any phone and no internet calls GoRide; the AI answers in Nepali or English, reads the trip and fare back, books on "हो", and GoRide alerts the admin (SMS or Slack/Discord) and the offered drivers. Tonight's demo uses the team phone on speaker with the call desk page ([docs/CALL_BOOKING.md](docs/CALL_BOOKING.md)); a real number where the AI picks up by itself (Twilio or Telnyx) is in [docs/PHONE_LINE.md](docs/PHONE_LINE.md). Try a call without any account: `node scripts/phone-line-simulate.js`.
