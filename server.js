@@ -1257,19 +1257,22 @@ route("POST", "/api/voice/voipbin/otp/start", async ({ body }) => {
     throw new HttpError(429, "Too many verification messages. Please try again later.");
   }
 
-  const code = sms.createOtp();
-  try {
-    await sms.sendOtp({
-      to: fields.callerPhone,
-      code,
-      purpose: "GoRide phone booking verification",
-      idempotencyKey: "goride-voice-otp:" + fields.callId
-    });
-  } catch (error) {
-    console.warn("[voipbin-otp] SMS could not be sent:", error.code || "SMS_ERROR");
-    throw new HttpError(503, "Phone verification SMS is unavailable.");
+  const pending = await db.query(
+    `select 1 from voice_phone_verifications
+      where call_id = $1 and phone = $2 and expires_at > now()
+        and verified_at is null and attempts < 5
+      limit 1`,
+    [fields.callId, fields.callerPhone]
+  );
+  if (pending.rowCount) {
+    return {
+      ok: true,
+      say: "तपाईंको फोन नम्बरमा पुष्टि कोड पठाइएको छ। कृपया फोनको keypad बाट छ अङ्कको कोड टाइप गर्नुहोस्।",
+      expiresIn: 300
+    };
   }
 
+  const code = sms.createOtp();
   await db.query(
     `insert into voice_phone_verifications (call_id, phone, otp_hash, expires_at, attempts, verified_at, created_at)
      values ($1, $2, $3, now() + interval '5 minutes', 0, null, now())
@@ -1279,6 +1282,18 @@ route("POST", "/api/voice/voipbin/otp/start", async ({ body }) => {
            verified_at = null, created_at = now()`,
     [fields.callId, fields.callerPhone, hashVoipbinOtp(secret, fields.callId, fields.callerPhone, code)]
   );
+  try {
+    await sms.sendOtp({
+      to: fields.callerPhone,
+      code,
+      purpose: "GoRide phone booking verification",
+      idempotencyKey: "goride-voice-otp:" + fields.callId + ":" + crypto.randomBytes(6).toString("hex")
+    });
+  } catch (error) {
+    await db.query("delete from voice_phone_verifications where call_id = $1 and phone = $2", [fields.callId, fields.callerPhone]);
+    console.warn("[voipbin-otp] SMS could not be sent:", error.code || "SMS_ERROR");
+    throw new HttpError(503, "Phone verification SMS is unavailable.");
+  }
   return {
     ok: true,
     say: "तपाईंको फोन नम्बरमा छ अङ्कको पुष्टि कोड पठाइएको छ। कृपया फोनको keypad बाट कोड टाइप गर्नुहोस्।",
