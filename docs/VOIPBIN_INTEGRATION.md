@@ -62,7 +62,7 @@ Enable only these AI tools:
 - `set_variables`
 - `stop_service`
 
-Do not enable every tool. The AI must save the exact variables listed in the prompt and call `stop_service` only after it has read the summary and received explicit confirmation. The flow branches on the string value `true` in `goride_booking_confirmed`.
+Do not enable every tool. The AI must save the exact variables listed in the prompt. For `set_variables`, set `run_llm: true` so the AI can continue to the next tool call; then call `stop_service` only after the summary has been read and the caller has explicitly confirmed. The flow branches on the string value `true` in `goride_booking_confirmed`.
 
 ## Generate the inbound flow JSON
 
