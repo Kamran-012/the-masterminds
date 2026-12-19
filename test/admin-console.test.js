@@ -41,13 +41,12 @@ test("admin console escapes displayed values and calls the protected API", () =>
 });
 
 
-test("staff sign in with Neon Auth and submit a separate authenticator code", () => {
+test("staff sign in with their verified Neon Auth email and password only", () => {
   assert.ok(page.includes('id="adminEmail"'));
   assert.ok(page.includes('id="adminPassword"'));
-  assert.ok(page.includes('id="adminCode"'));
+  assert.doesNotMatch(page, /adminCode|adminPhone|authenticator/i);
   const signIn = page.indexOf('fetch("/api/auth/neon/sign-in/email"');
   const verify = page.indexOf('fetch("/api/admin/login"');
   assert.ok(signIn >= 0 && verify > signIn);
-  assert.ok(page.slice(verify).includes('code: document.getElementById("adminCode")'));
-  assert.doesNotMatch(page.slice(verify), /adminNumber|adminPassword/);
+  assert.doesNotMatch(page.slice(verify), /code:|phone:|adminPassword|adminNumber/);
 });

@@ -52,7 +52,6 @@ Create or select a PostgreSQL database (Neon is supported). In `.env`, configure
 - `DATABASE_URL_UNPOOLED`: direct connection string for migrations, if provided by your database host.
 - `NEON_AUTH_BASE_URL`: Neon Auth URL configured for the same Neon project/branch.
 - `NEON_AUTH_COOKIE_SECRET`: random secret of at least 32 characters. Generate locally; never commit it.
-- `GORIDE_ADMIN_AUTH_USER_IDS`: comma-separated Neon Auth user IDs explicitly authorized for the GoRide admin portal. Never allowlist an email address or a user-controlled value.
 
 ### Sign-in and account recovery
 
@@ -68,10 +67,9 @@ In Neon Auth, enable Google and email OTP on the same branch as the database. Re
 
 1. Apply migration `029_security_controls` with `npm run db:migrate` and verify it with `npm run db:check`. The app database role needs read and write access to `admin_grants` and `auth_rate_limits`. Keep both tables private.
 2. In production set `NODE_ENV=production` and `GORIDE_PUBLIC_ORIGIN` to the public HTTPS origin, for example `https://ride.example.com`. If unset, production on Vercel uses `VERCEL_PROJECT_PRODUCTION_URL` and falls back to `VERCEL_URL`. Previews default to their own `VERCEL_URL`. The proxy must preserve the public Host header. Writes require the exact Origin, or a matching Referer if Origin is absent.
-3. Create a separate verified Neon Auth account per staff member. Put the immutable IDs in `GORIDE_ADMIN_AUTH_USER_IDS`. Use dedicated staff identities without passenger or driver profiles.
-4. In your deployment secret manager set `GORIDE_ADMIN_TOTP_SECRETS` to a JSON object mapping each allowed ID to its own random 20-byte secret encoded as 32 uppercase Base32 characters. Enroll each staff member privately in an authenticator app with the matching secret (SHA-1, six digits, 30 seconds). Never commit these secrets or send the whole mapping to a client. Missing, malformed or shared keys deny access.
-5. Open `/admin` and enter the verified email, password, current code and a unique contact phone on first sign-in. A single unlinked legacy admin can be assigned automatically only when there is exactly one allowed identity and one admin profile. Resolve ambiguous legacy assignments with a trusted operator before enabling additional staff.
-6. Remove the retired shared admin name, number, password and session secret from deployment settings. The old cookie cannot authorize a request. Each new grant is valid for up to eight hours within one Neon session. Both logout routes revoke it server-side. To remove staff access, remove their ID and key and refresh all instances. Revoke their Neon sessions and outstanding database grants before re-enabling the identity.
+3. Create a verified Neon Auth account for each staff member. Link it to an admin profile by setting `users.neon_auth_user_id` on the admin row in the database.
+4. Open `/admin` and sign in with the verified staff email and password. The server allows only verified Neon Auth accounts linked to a `users` row with `role = 'admin'`.
+5. Each admin sign-in grant is valid for up to eight hours within one Neon session. Both logout routes revoke it server-side. To remove staff access, remove the link or set `users.role` to a non-admin role.
 
 Authentication counters are shared in Postgres. Admin verification permits eight requests per 15 minutes per client address and per staff ID. Other authentication routes allow 20 requests per minute per address, excluding sign-out. By default the app uses the socket peer. Behind a reverse proxy set `GORIDE_TRUSTED_PROXIES` to the comma-separated addresses of trusted hops only, and configure them to replace or append the verified client address to X-Forwarded-For. Otherwise clients behind a proxy may share a limit.
 

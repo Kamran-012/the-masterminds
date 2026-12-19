@@ -12,7 +12,6 @@ for (const file of [".env.local", ".env"]) {
 const { handleAuthRoute, getNeonAuthSession, profileEmailOtp } = require("./lib/neon-auth");
 const { createAccountLinkingService } = require("./lib/account-linking");
 const adminAccess = require("./lib/admin-access");
-const { adminAuthUserIds } = adminAccess;
 const { isTrustedWrite, retryAfter, overLimit, clientAddress } = require("./lib/request-policy");
 const { subscriptionState } = require("./lib/subscriptions");
 const { migrationState } = require("./lib/db-health");
@@ -364,6 +363,15 @@ function matchRoute(method, pathname) {
   return null;
 }
 
+async function isAdminAuthUser(authUserId) {
+  if (!authUserId) return false;
+  const row = await db.query(
+    "select 1 from users where role = 'admin' and neon_auth_user_id = $1 limit 1",
+    [authUserId]
+  );
+  return row.rowCount === 1;
+}
+
 async function currentUser(authSession) {
   const authUser = authSession?.user;
   const authUserId = authUser?.id;
@@ -464,8 +472,8 @@ route("POST", "/api/realtime/demo/events", async ({ user, body }) => {
   return { id: result.rows[0].id, txid: result.rows[0].txid };
 });
 
-route("POST", "/api/admin/login", async ({ authSession, res, body }) => {
-  const { user, cookie } = await adminAccess.login(db, accountLinking, authSession, body);
+route("POST", "/api/admin/login", async ({ authSession, res }) => {
+  const { user, cookie } = await adminAccess.login(db, authSession);
   res.setHeader("Set-Cookie", cookie);
   return { user: { name: user.name, phone: user.phone, role: user.role } };
 });
@@ -495,21 +503,24 @@ route("GET", "/api/health", async () => {
 route("GET", "/api/admin/session", async ({ user }) => ({
   user: user ? { name: user.name, phone: user.phone, role: user.role } : null
 }));
-route("GET", "/api/auth/session", async ({ user, authUser }) => ({
-  adminRequired: !user && Boolean(authUser && adminAuthUserIds().has(authUser.id)),
-  user: user ? { name: user.name, phone: user.phone, role: user.role } : null,
-  profileRequired: Boolean(authUser && !user),
-  emailLinkAvailable: Boolean(!user && authUser && !adminAuthUserIds().has(authUser.id) &&
-    await accountLinking.emailTarget(authUser)),
-  authUser: authUser ? {
-    id: authUser.id, name: authUser.name || "", email: authUser.email || "",
-    emailVerified: authUser.emailVerified === true
-  } : null
-}));
+route("GET", "/api/auth/session", async ({ user, authUser }) => {
+  const adminProfile = Boolean(authUser && await isAdminAuthUser(authUser.id));
+  return {
+    adminRequired: !user && adminProfile,
+    user: user ? { name: user.name, phone: user.phone, role: user.role } : null,
+    profileRequired: Boolean(authUser && !user),
+    emailLinkAvailable: Boolean(!user && authUser && !adminProfile &&
+      await accountLinking.emailTarget(authUser)),
+    authUser: authUser ? {
+      id: authUser.id, name: authUser.name || "", email: authUser.email || "",
+      emailVerified: authUser.emailVerified === true
+    } : null
+  };
+});
 
 async function customerEmailTarget(authUser) {
   if (!authUser?.id) throw new HttpError(401, "Sign in before linking a profile.");
-  if (!authUser.emailVerified || adminAuthUserIds().has(authUser.id)) {
+  if (!authUser.emailVerified || await isAdminAuthUser(authUser.id)) {
     throw new HttpError(403, "Use a verified customer email to continue.");
   }
   const target = await accountLinking.emailTarget(authUser);
@@ -546,18 +557,9 @@ route("POST", "/api/auth/link/verify", async ({ authUser, body }) =>
   accountLinking.verify({ authUser, challengeId: body.challengeId, code: body.code })
 );
 
-route("POST", "/api/auth/link/admin", async ({ authUser, user }) => {
+route("POST", "/api/auth/link/admin", async ({ user }) => {
   if (user?.role !== "admin") throw new HttpError(401, "Sign in at the admin portal first.");
-  const linked = await accountLinking.linkAdmin({ authUser, allowedAuthUserIds: adminAuthUserIds() });
-  await recordAdminAction(db, {
-    actorUserId: user.id,
-    actorLabel: user.name,
-    action: "admin.link",
-    targetTable: "users",
-    targetId: linked?.user?.phone || null,
-    after: { role: "admin", authUserId: authUser?.id || null }
-  });
-  return linked;
+  return { ok: true, user: { name: user.name, phone: user.phone, role: user.role } };
 });
 
 route("POST", "/api/auth/profile", async ({ authUser, body }) => {
@@ -567,7 +569,7 @@ route("POST", "/api/auth/profile", async ({ authUser, body }) => {
     "select id, name, phone, role from users where neon_auth_user_id = $1",
     [authUser.id]
   );
-  if (adminAuthUserIds().has(authUser.id) || linked.rows[0]?.role === "admin") {
+  if (await isAdminAuthUser(authUser.id) || linked.rows[0]?.role === "admin") {
     throw new HttpError(403, "Use the admin portal to set up your staff profile.");
   }
   if (linked.rowCount) {

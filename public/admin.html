@@ -36,15 +36,11 @@
     <form id="adminLoginForm" class="admin-login-card">
       <span class="brand"><img class="brand-wordmark" src="/brand/goride-wordmark.svg" alt="GoRiDE" width="122" height="30"></span>
       <h1>GoRide Admin Portal</h1>
-      <p>Sign in with your verified staff email and authenticator app.</p>
+      <p>Sign in with your verified staff email and password.</p>
       <label for="adminEmail">Staff email</label>
       <input id="adminEmail" name="email" type="email" autocomplete="username" required>
       <label for="adminPassword">Password</label>
       <input id="adminPassword" name="password" type="password" autocomplete="current-password" maxlength="200" required>
-      <label for="adminCode">Authenticator code</label>
-      <input id="adminCode" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
-      <label for="adminPhone">Contact phone for first sign-in</label>
-      <input id="adminPhone" name="phone" type="tel" autocomplete="tel" maxlength="30">
       <button id="adminLoginSubmit" class="primary-btn btn-lg" type="submit">Sign in securely</button>
       <div id="adminLoginMessage" role="status" aria-live="polite"></div>
     </form>
@@ -217,10 +213,7 @@
         const response = await fetch("/api/admin/login", {
           method: "POST", credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            code: document.getElementById("adminCode").value.trim(),
-            phone: document.getElementById("adminPhone").value.trim()
-          })
+          body: "{}"
         });
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || "Admin sign-in failed.");

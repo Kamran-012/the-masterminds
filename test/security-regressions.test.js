@@ -12,7 +12,7 @@ const matching = read("lib/matching.js");
 const local = read("public/local-features.js");
 const authPage = read("public/auth.html");
 
-test("admin access requires a verified Neon session and a server-side MFA grant", () => {
+test("admin access requires a verified Neon session and a server-side grant", () => {
   const access = read("lib/admin-access.js");
   assert.match(server, /where u\.neon_auth_user_id = \$1/);
   assert.match(server, /getNeonAuthSession\(req\)/);
@@ -32,7 +32,7 @@ test("admin sessions can open the public app while non-admins remain at the admi
 
 test("new profiles cannot self-assign admin or claim an existing phone", () => {
   assert.match(server, /\["passenger", "driver"\]\.includes\(role\)/);
-  assert.match(read("lib/admin-access.js"), /GORIDE_ADMIN_AUTH_USER_IDS/);
+  assert.match(read("lib/admin-access.js"), /role = 'admin' and neon_auth_user_id = \$1/);
   assert.match(server, /select 1 from users where phone = \$1/);
   assert.match(server, /pg_advisory_xact_lock\(hashtextextended\(\$1, 0\)\)/);
   assert.match(server, /original email|original sign-in email/);

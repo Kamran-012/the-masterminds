@@ -56,7 +56,7 @@ test("admin linking is allowlist-only and excluded from phone OTP", () => {
   assert.ok(service.includes("allowedAuthUserIds?.has(authUser.id)"));
   assert.ok(service.includes('"admin_linked"'));
   assert.ok(service.includes('matches.rows[0].role !== "admin"'));
-  assert.ok(server.includes("allowedAuthUserIds: adminAuthUserIds()"));
+  assert.ok(server.includes("Sign in at the admin portal first."));
 });
 
 
