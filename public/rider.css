@@ -838,3 +838,11 @@ html:has(body.rider-app #passengerView.active) { overscroll-behavior-y: none; }
 .hotspot-pools ul { padding-left: 18px; }
 .hotspot-demo { margin: 0; font-size: var(--gr-text-sm); color: var(--gr-ink-2); }
 .hotspot-demo span { display: inline-block; padding: 1px 8px; margin-right: 4px; border-radius: 999px; border: 1px solid var(--gr-line); font-weight: 600; }
+
+/* Rider routine offers (public/rider-routines.js) */
+.routine-offer { margin-bottom: var(--gr-space-3); display: grid; gap: var(--gr-space-2); }
+.routine-offer[hidden] { display: none; }
+.routine-offer p { margin: 0; }
+.routine-head { display: flex; justify-content: space-between; align-items: center; gap: var(--gr-space-2); }
+.routine-tag { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--gr-line); font-size: var(--gr-text-sm); font-weight: 600; }
+.routine-stop { justify-self: start; font-size: var(--gr-text-sm); }

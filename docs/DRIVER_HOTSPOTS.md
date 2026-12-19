@@ -35,6 +35,42 @@ riders can share one auto or car. Code: `lib/driver-rag.js`, sample data in
 
 Gemini never receives names, phone numbers, exact coordinates, ride ids or chat.
 
+## Rider routines: shared-ride offers
+
+`lib/rider-routines.js`, panel `public/rider-routines.js`, tests `test/rider-routines.test.js`.
+
+1. **Find routines.** From the rider's own trips in the last 56 days, trips with the same
+   start and end (within 600 m, or the same named area), on the same kind of day
+   (weekday or Saturday), within 45 minutes of each other in time of day form a routine
+   once they happen on at least 3 different days. The usual time is the median.
+2. **Offer.** From 40 minutes before until 10 minutes after the usual time, unless the
+   rider booked in the last hour, the rider sees a card in the app:
+   - *A driver is heading that way*: a car or auto trip with a driver whose position is
+     within 2.5 km of the rider's pickup and whose drop is within 1.5 km of theirs.
+   - *Riders going the same way*: waiting requests from within 1 km of the rider's pickup
+     to within 1.5 km of their drop.
+   - Otherwise a plain reminder of the usual trip, with the number of drivers nearby.
+3. **Book.** "Book shared ride" fills the normal booking form (pickup, destination, an
+   auto instead of a bike, and a pickup note saying the rider is happy to share). The
+   rider still sees the fare and confirms. Drivers then see matching requests grouped in
+   their pooling panel. "Not today" hides it for the day; "Stop usual-ride suggestions"
+   turns it off on that device.
+4. **Notification.** If the rider turned on ride alerts, the browser also shows a generic
+   notification ("A ride for your usual trip is available"), so nothing about the route
+   appears on a lock screen. Like the other ride alerts, this works while GoRide is open;
+   there is no background push service yet.
+
+Other riders and drivers appear only as counts and area names. A rider with fewer than 3
+trips gets a labelled sample routine while sample data is on.
+
+`GET /api/rider/routine-offer` (signed-in passengers, and drivers using the passenger view)
+returns `{ demo, note, routines: [...], offer: { kind, message, routine, minutesUntilUsual,
+driversHeading, ridersSameWay, nearbyDrivers, booking } | null }`.
+
+Not done yet: the shared seat is not reserved in dispatch. Two riders who both accept the
+offer are two bookings that drivers see grouped; joining a rider to a driver's existing
+trip, and a shared fare, need a dispatch and pricing change.
+
 ## Sample data
 
 GoRide has very few real rides so far. While there are fewer than 40 rides in the last

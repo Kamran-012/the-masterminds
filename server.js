@@ -24,6 +24,7 @@ const eta = require("./lib/eta");
 const matching = require("./lib/matching");
 const demand = require("./lib/demand");
 const driverRag = require("./lib/driver-rag");
+const riderRoutines = require("./lib/rider-routines");
 const safetyMonitor = require("./lib/safety");
 const fraud = require("./lib/fraud");
 const earningsCoach = require("./lib/earnings");
@@ -2696,6 +2697,42 @@ route("GET", "/api/driver/hotspots", async ({ user, req }) => {
     phone: user.phone, ...point,
     vehicle: application.rows[0]?.vehicle || "Auto / E-rickshaw",
     lang: url.searchParams.get("lang")
+  });
+});
+
+// 5c. Rider routines: offer a shared ride shortly before a rider's usual trip (lib/rider-routines.js).
+route("GET", "/api/rider/routine-offer", async ({ user }) => {
+  if (!["passenger", "driver"].includes(user.role)) throw new HttpError(403, "Routine suggestions are for riders.");
+  const [own, open, heading, drivers] = await Promise.all([
+    // Only this rider's own trips are used to find their routines.
+    db.query(`select ${RIDE_POINT_COLUMNS} from rides
+               where passenger_phone = $1 and created_at > now() - interval '56 days'
+               order by created_at desc limit 500`, [user.phone]),
+    db.query(`select pickup_lat, pickup_lng, destination_lat, destination_lng, vehicle, status from rides
+               where status = 'searching' and created_at > now() - interval '20 minutes'
+                 and passenger_phone is distinct from $1`, [user.phone]),
+    // Trips with a driver on the way or on board: where they are going and where the driver is now.
+    db.query(
+      `select r.destination_lat, r.destination_lng, r.vehicle, l.lat as driver_lat, l.lng as driver_lng
+         from rides r
+         join driver_locations l on l.phone = r.driver_phone and l.role = 'driver' and l.updated_at > now() - interval '2 minutes'
+        where r.status in ('accepted', 'arrived', 'in_progress') and r.passenger_phone is distinct from $1`,
+      [user.phone]
+    ),
+    db.query(
+      `select l.lat, l.lng
+         from driver_locations l
+         join driver_status s on s.phone = l.phone and s.online
+         join driver_applications a on a.phone = l.phone and a.status = 'approved'
+        where l.role = 'driver' and l.phone <> $1 and l.updated_at > now() - interval '2 minutes'`,
+      [user.phone]
+    )
+  ]);
+  const recentRide = own.rows.some(ride => Date.now() - new Date(ride.created_at).getTime() < 60 * 60000);
+  return riderRoutines.riderOffer({
+    rides: own.rows, open: open.rows, heading: heading.rows,
+    drivers: drivers.rows.map(row => ({ lat: Number(row.lat), lng: Number(row.lng) })),
+    recentRide
   });
 });
 
