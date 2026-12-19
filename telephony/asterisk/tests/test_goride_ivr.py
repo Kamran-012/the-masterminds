@@ -1,7 +1,10 @@
 import json
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from telephony.asterisk.agi.goride_ivr import load_locations, normalize_nepal_phone
 
