@@ -162,7 +162,12 @@ async function server(t, heard) {
   t.mock.method(db, "query", async sql => /auth_rate_limits/.test(sql) ? { rowCount: 1, rows: [{ attempts: 1 }] } : { rowCount: 0, rows: [] });
   t.mock.method(db, "withClient", async fn => fn(fakeClient));
   t.mock.method(sms, "sendSms", async m => { sent.push(m); return { ok: true }; });
-  t.mock.method(stt, "transcribe", async ({ mimeType }) => { assert.equal(mimeType, "audio/mpeg"); return { transcript: heard }; });
+  t.mock.method(stt, "transcribe", async function ({ mimeType, timeoutMs }) {
+    assert.equal(mimeType, "audio/mpeg");
+    assert.equal(timeoutMs, 45000, "a whole call gets more time than one call-desk turn");
+    assert.equal(arguments[0].model, "gemini-3.5-flash-lite", "a whole call uses the fast model");
+    return { transcript: heard };
+  });
   const srv = http.createServer(require("../server"));
   srv.listen(0, "127.0.0.1");
   await once(srv, "listening");
@@ -191,4 +196,44 @@ test("POST /api/voice/recordings SMSes the rider when unclear, and needs the upl
   assert.equal(res.body.action, "unclear");
   assert.equal(sent.find(m => m.to === "9812345678").idempotencyKey, "rec-unclear:Call_9812345678_01.mp3");
   assert.match(sent.find(m => m.to === "9801111111").text, /could not be booked/);
+});
+
+test("Gemini speech to text: a slow answer is reported as a timeout, and the time limit can be raised", async () => {
+  const stt = require("../lib/call-stt");
+  const env = { GEMINI_API_KEY: "k" };
+  const slow = async (url, init) => {
+    assert.ok(init.signal, "the request has a time limit");
+    throw Object.assign(new Error("aborted"), { name: "TimeoutError" });
+  };
+  await assert.rejects(stt.transcribe({ audio: wav().toString("base64"), mimeType: "audio/wav", env, fetchImpl: slow, timeoutMs: 45000 }),
+    { code: "STT_UNAVAILABLE", message: /longer than 45 seconds/ });
+  const ok = async () => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ transcript: "x".repeat(700) }) }] } }] }) });
+  const out = await stt.transcribe({ audio: wav().toString("base64"), mimeType: "audio/wav", env, fetchImpl: ok, maxChars: 600 });
+  assert.equal(out.transcript.length, 600);
+  const turn = await stt.transcribe({ audio: wav().toString("base64"), mimeType: "audio/wav", env, fetchImpl: ok });
+  assert.equal(turn.transcript.length, 400, "the call desk keeps its 400-character turns");
+});
+
+test("a Gemini failure on a recording is logged with its reason, and the phone is told to retry", async () => {
+  const logs = [];
+  const w = world({ sttError: "STT_UNAVAILABLE" });
+  w.deps.log = (event, detail) => logs.push({ event, ...detail });
+  const out = await rec.handleRecording(UPLOAD, w.deps);
+  assert.equal(out.status, 503);
+  assert.equal(out.body.retry, true);
+  assert.equal(logs[0].event, "stt_failed");
+  assert.equal(logs[0].code, "STT_UNAVAILABLE");
+});
+
+test("a recorded call uses its own model, which can be changed with GEMINI_RECORDING_MODEL", async () => {
+  const models = require("../lib/gemini-models");
+  assert.equal(models.recordingModel({}), "gemini-3.5-flash-lite");
+  assert.equal(models.recordingModel({ GEMINI_RECORDING_MODEL: "gemini-3.6-flash" }), "gemini-3.6-flash");
+  const stt = require("../lib/call-stt");
+  let asked = "";
+  const fetchImpl = async url => { asked = url; return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: "{\"transcript\":\"x\"}" }] } }] }) }; };
+  await stt.transcribe({ audio: wav().toString("base64"), mimeType: "audio/wav", env: { GEMINI_API_KEY: "k" }, fetchImpl, model: "gemini-3.5-flash-lite" });
+  assert.match(asked, /models\/gemini-3\.5-flash-lite:generateContent/);
+  await stt.transcribe({ audio: wav().toString("base64"), mimeType: "audio/wav", env: { GEMINI_API_KEY: "k" }, fetchImpl });
+  assert.match(asked, /models\/gemini-3\.6-flash:generateContent/, "the call desk keeps its model");
 });
