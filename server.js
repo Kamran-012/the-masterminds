@@ -29,6 +29,7 @@ const supportRag = require("./lib/support-rag");
 const localLlm = require("./lib/local-llm");
 const localOcr = require("./lib/local-ocr");
 const profile = require("./lib/profile");
+const sms = require("./lib/sms");
 
 const PORT = Number(process.env.APP_PORT || process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -190,8 +191,9 @@ function mapRide(row, viewer = {}) {
       ? row.chat.map(({ sender, text, at, kind }) => ({ sender, text, at, kind })) : [],
     rating: row.rating == null ? null : Number(row.rating),
     // Keep contact numbers private; a driver only receives their own assignment number.
-    passengerPhone: isAdmin || isPassenger ? row.passenger_phone || "" : "",
-    passengerName: isAdmin || isAssignedDriver ? row.passenger_name || "" : "",
+    passengerPhone: isAdmin || isPassenger || (isAssignedDriver && row.booking_source === "phone") ? row.passenger_phone || "" : "",
+    bookingSource: row.booking_source || "app",
+    passengerName: isAdmin || isAssignedDriver ? row.voice_passenger_name || row.passenger_name || "" : "",
     driverPhone: isAdmin || isAssignedDriver ? row.driver_phone || "" : "",
     driverName: isAdmin || isPassenger ? row.driver_name || "" : "",
     commission: row.commission,
@@ -1096,6 +1098,83 @@ route("GET", "/api/state", async ({ user }) => {
   };
 });
 
+route("POST", "/api/voice/bookings", async ({ req, body }) => {
+  const expected = String(process.env.VOICE_BOOKING_WEBHOOK_SECRET || "");
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  const expectedBytes = Buffer.from(expected);
+  const suppliedBytes = Buffer.from(supplied);
+  if (!expected || !supplied || suppliedBytes.length !== expectedBytes.length ||
+      !crypto.timingSafeEqual(suppliedBytes, expectedBytes)) {
+    throw new HttpError(401, "Voice booking service is not authorised.");
+  }
+  if (body.callerVerified !== true) throw new HttpError(403, "Caller phone verification is required.");
+  const callId = clean(body.callId, 160);
+  if (!callId) throw new HttpError(400, "A unique call ID is required.");
+  const callerPhone = sms.normalizeNepalPhone(body.callerPhone);
+  const callerName = clean(body.callerName, 80);
+  const previous = await db.query("select id, status, fare from rides where voice_call_id = $1", [callId]);
+  if (previous.rowCount) return { ok: true, duplicate: true, rideId: previous.rows[0].id, status: previous.rows[0].status, fare: Number(previous.rows[0].fare) };
+  const pickupText = clean(body.pickup, 200);
+  const destinationText = clean(body.destination, 200);
+  const vehicle = clean(body.vehicle, 30) || "Bike";
+  const payment = clean(body.payment, 30) || "Cash";
+  if (!pickupText || !destinationText) throw new HttpError(400, "Pickup and destination are required.");
+  if (!["Bike", "Car", "Auto / E-rickshaw"].includes(vehicle)) throw new HttpError(400, "Choose a supported vehicle type.");
+  const index = await placeIndex();
+  const resolved = places.resolveTrip(pickupText, destinationText, index);
+  if (resolved.problems.length || !resolved.pickup || !resolved.destination) {
+    throw new HttpError(422, "Pickup or destination was not recognised. Ask for a clearer nearby landmark.");
+  }
+  const pickupCoords = { lat: resolved.pickup.place.lat, lng: resolved.pickup.place.lng };
+  const destinationCoords = { lat: resolved.destination.place.lat, lng: resolved.destination.place.lng };
+  const quote = pricing.quote(vehicle, pickupCoords, destinationCoords);
+  if (!quote) throw new HttpError(422, "This route cannot be quoted. Ask for different stops.");
+  const ride = await db.withClient(async client => {
+    await client.query("begin");
+    try {
+      await client.query("select pg_advisory_xact_lock(hashtext($1))", ["voice-call:" + callId]);
+      await client.query("select pg_advisory_xact_lock(hashtext($1))", ["booking:" + callerPhone]);
+      const duplicate = await client.query("select id, status, fare from rides where voice_call_id = $1", [callId]);
+      if (duplicate.rowCount) {
+        await client.query("commit");
+        return { duplicate: true, ...duplicate.rows[0] };
+      }
+      const existing = await client.query(
+        "select 1 from rides where passenger_phone = $1 and status in ('searching','accepted','arrived','in_progress') limit 1",
+        [callerPhone]
+      );
+      if (existing.rowCount) throw new HttpError(409, "This phone number already has an active GoRide booking.");
+      const result = await client.query(
+        "insert into rides (id, passenger_phone, pickup, destination, vehicle, payment, fare, status, requested_female_driver, pickup_lat, pickup_lng, destination_lat, destination_lng, chat, booking_source, voice_call_id, voice_passenger_name) values ($1,$2,$3,$4,$5,$6,$7,'searching',false,$8,$9,$10,$11,'[]'::jsonb,'phone',$12,$13) returning id,pickup,destination,vehicle,fare,status",
+        [newId("R"), callerPhone, resolved.pickup.place.name, resolved.destination.place.name, vehicle, payment, quote.fare, pickupCoords.lat, pickupCoords.lng, destinationCoords.lat, destinationCoords.lng, callId, callerName || null]
+      );
+      await client.query("commit");
+      return result.rows[0];
+    } catch (error) {
+      await client.query("rollback").catch(() => {});
+      throw error;
+    }
+  });
+  if (!ride.duplicate) {
+    await tryDispatch(ride.id);
+    try {
+      await sms.sendSms({
+        to: callerPhone,
+        text: "GoRide: We received your phone booking request. Ride ID: " + ride.id + ". Fare: NPR " + Number(ride.fare) + ". We are finding an available driver.",
+        idempotencyKey: "phone-ride-received:" + ride.id
+      });
+    } catch (error) {
+      console.warn("[phone-booking] received SMS not sent:", error.code || "SMS_ERROR");
+    }
+  }
+  return {
+    ok: true, duplicate: Boolean(ride.duplicate), rideId: ride.id,
+    pickup: ride.pickup, destination: ride.destination, vehicle: ride.vehicle,
+    fare: Number(ride.fare), status: ride.status,
+    confirmation: "SMS is sent after a driver accepts the ride."
+  };
+});
+
 route("POST", "/api/rides", async ({ user, authUser, body }) => {
   // Any verified account can book: passengers, and drivers or admins whose sign-in email is verified.
   const canBook = user.role === "passenger" || (["driver", "admin"].includes(user.role) && authUser?.emailVerified === true);
@@ -1250,6 +1329,19 @@ route("PATCH", "/api/rides/:id", async ({ user, params, body }) => {
         throw error;
       }
     });
+    if (accepted.booking_source === "phone") {
+      try {
+        const driver = await db.query("select name from users where phone = $1 and role = 'driver' limit 1", [user.phone]);
+        const driverName = driver.rows[0]?.name || "your driver";
+        await sms.sendSms({
+          to: accepted.passenger_phone,
+          text: "GoRide: Your phone booking is confirmed. Passenger: " + (accepted.voice_passenger_name || "Customer") + ". Driver: " + driverName + ". Contact: " + user.phone + ". Ride ID: " + accepted.id + ". Pickup: " + accepted.pickup + ". Destination: " + accepted.destination + ".",
+          idempotencyKey: "phone-ride-accepted:" + accepted.id
+        });
+      } catch (error) {
+        console.warn("[phone-booking] confirmation SMS not sent:", error.code || "SMS_ERROR");
+      }
+    }
     return mapRide(accepted, user);
   }
 
@@ -2025,7 +2117,7 @@ const requestHandler = async (req, res) => {
     return sendJson(res, 400, { error: "Malformed request URL." });
   }
   if (!pathname.startsWith("/api/")) return serveStatic(req, res, pathname);
-  if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !isTrustedWrite(req)) {
+  if (pathname !== "/api/voice/bookings" && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !isTrustedWrite(req)) {
     return sendJson(res, 403, { error: "Cross-site request rejected." });
   }
 
@@ -2059,7 +2151,7 @@ const requestHandler = async (req, res) => {
     const matched = matchRoute(req.method, pathname);
     if (!matched) return sendJson(res, 404, { error: "Unknown API route." });
 
-    const authSession = ["/api/health", "/api/trip-status", "/api/admin/logout"].includes(pathname) ? null : await getNeonAuthSession(req);
+    const authSession = ["/api/health", "/api/trip-status", "/api/admin/logout", "/api/voice/bookings"].includes(pathname) ? null : await getNeonAuthSession(req);
     const authUser = authSession?.user || null;
     const profileUser = authSession ? await currentUser(authSession) : null;
     // Check every admin profile, including on shared routes such as state and GPS.
@@ -2073,7 +2165,7 @@ const requestHandler = async (req, res) => {
     }
     const publicRoutes = ["/api/health", "/api/trip-status", "/api/auth/session", "/api/auth/profile", "/api/auth/link/request", "/api/auth/link/verify",
       "/api/auth/link/email/request", "/api/auth/link/email/verify", "/api/auth/link/admin", "/api/auth/lookup",
-      "/api/admin/login", "/api/admin/logout", "/api/admin/session"];
+      "/api/admin/login", "/api/admin/logout", "/api/admin/session", "/api/voice/bookings"];
     if (!user && !publicRoutes.includes(pathname)) {
       return sendJson(res, 401, { error: "Please sign in with your GoRide account." });
     }
