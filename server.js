@@ -1201,6 +1201,187 @@ route("POST", "/api/voice/bookings", async ({ req, body }) => {
   };
 });
 
+
+function verifyVoipbinWebhookSecret(body) {
+  const expected = String(process.env.VOIPBIN_WEBHOOK_SECRET || "");
+  const supplied = String(body.secret || "");
+  const expectedBytes = Buffer.from(expected);
+  const suppliedBytes = Buffer.from(supplied);
+  if (!expected || expectedBytes.length < 32 || suppliedBytes.length !== expectedBytes.length ||
+      !crypto.timingSafeEqual(suppliedBytes, expectedBytes)) {
+    throw new HttpError(401, "VoIPBin webhook is not authorised.");
+  }
+  return expected;
+}
+
+function hashVoipbinOtp(secret, callId, phone, code) {
+  return crypto.createHmac("sha256", secret)
+    .update([callId, phone, code].join(":"))
+    .digest("hex");
+}
+
+function validPhoneBookingFields(body) {
+  const fields = {
+    callId: clean(body.callId, 160),
+    callerPhone: sms.normalizeNepalPhone(body.callerPhone),
+    callerName: clean(body.callerName, 80),
+    pickup: clean(body.pickup, 200),
+    destination: clean(body.destination, 200),
+    vehicle: clean(body.vehicle, 30),
+    payment: clean(body.payment, 30)
+  };
+  if (!fields.callId) throw new HttpError(400, "A unique call ID is required.");
+  if (!fields.callerName || !fields.pickup || !fields.destination) {
+    throw new HttpError(400, "Name, pickup and destination are required.");
+  }
+  if (!["Bike", "Car", "Auto / E-rickshaw"].includes(fields.vehicle)) {
+    throw new HttpError(400, "Choose a supported vehicle type.");
+  }
+  if (!["Cash", "Digital payment"].includes(fields.payment)) {
+    throw new HttpError(400, "Choose a supported payment method.");
+  }
+  return fields;
+}
+
+route("POST", "/api/voice/voipbin/otp/start", async ({ body }) => {
+  const secret = verifyVoipbinWebhookSecret(body);
+  if (String(body.bookingConfirmed).toLowerCase() !== "true") {
+    throw new HttpError(403, "The caller has not confirmed the booking.");
+  }
+  const fields = validPhoneBookingFields(body);
+  const pending = await db.query(
+    `select 1 from voice_phone_verifications
+      where call_id = $1 and phone = $2 and expires_at > now()
+        and verified_at is null and attempts < 5
+      limit 1`,
+    [fields.callId, fields.callerPhone]
+  );
+  if (pending.rowCount) {
+    return {
+      ok: true,
+      say: "तपाईंको फोन नम्बरमा पुष्टि कोड पठाइएको छ। कृपया फोनको keypad बाट छ अङ्कको कोड टाइप गर्नुहोस्।",
+      expiresIn: 300
+    };
+  }
+  const recent = await db.query(
+    "select count(*)::int as count from voice_phone_verifications where phone = $1 and created_at > now() - interval '10 minutes'",
+    [fields.callerPhone]
+  );
+  if (Number(recent.rows[0]?.count || 0) >= 3) {
+    throw new HttpError(429, "Too many verification messages. Please try again later.");
+  }
+
+  const code = sms.createOtp();
+  await db.query(
+    `insert into voice_phone_verifications (call_id, phone, otp_hash, expires_at, attempts, verified_at, created_at)
+     values ($1, $2, $3, now() + interval '5 minutes', 0, null, now())
+     on conflict (call_id) do update
+       set phone = excluded.phone, otp_hash = excluded.otp_hash,
+           expires_at = excluded.expires_at, attempts = 0,
+           verified_at = null, created_at = now()`,
+    [fields.callId, fields.callerPhone, hashVoipbinOtp(secret, fields.callId, fields.callerPhone, code)]
+  );
+  try {
+    await sms.sendOtp({
+      to: fields.callerPhone,
+      code,
+      purpose: "GoRide phone booking verification",
+      idempotencyKey: "goride-voice-otp:" + fields.callId + ":" + crypto.randomBytes(6).toString("hex")
+    });
+  } catch (error) {
+    await db.query("delete from voice_phone_verifications where call_id = $1 and phone = $2", [fields.callId, fields.callerPhone]);
+    console.warn("[voipbin-otp] SMS could not be sent:", error.code || "SMS_ERROR");
+    throw new HttpError(503, "Phone verification SMS is unavailable.");
+  }
+  return {
+    ok: true,
+    say: "तपाईंको फोन नम्बरमा छ अङ्कको पुष्टि कोड पठाइएको छ। कृपया फोनको keypad बाट कोड टाइप गर्नुहोस्।",
+    expiresIn: 300
+  };
+});
+
+route("POST", "/api/voice/voipbin/otp/booking", async ({ body }) => {
+  const secret = verifyVoipbinWebhookSecret(body);
+  if (String(body.bookingConfirmed).toLowerCase() !== "true") {
+    throw new HttpError(403, "The caller has not confirmed the booking.");
+  }
+  const fields = validPhoneBookingFields(body);
+  const code = String(body.otp || "").trim();
+  if (!/^\d{6}$/.test(code)) return { ok: false, say: "कृपया छ अङ्कको पुष्टि कोड टाइप गर्नुहोस्।" };
+
+  const existing = await db.query(
+    "select id, status, fare from rides where voice_call_id = $1",
+    [fields.callId]
+  );
+  if (existing.rowCount) {
+    const ride = existing.rows[0];
+    return {
+      ok: true, duplicate: true, rideId: ride.id, status: ride.status, fare: Number(ride.fare),
+      say: "तपाईंको GoRide बुकिङ पहिले नै प्राप्त भइसकेको छ। राइड नम्बर " + ride.id + "। धन्यवाद।"
+    };
+  }
+
+  const challenge = await db.query(
+    `select otp_hash, attempts
+       from voice_phone_verifications
+      where call_id = $1 and phone = $2 and expires_at > now()
+        and verified_at is null and attempts < 5
+      limit 1`,
+    [fields.callId, fields.callerPhone]
+  );
+  if (!challenge.rowCount) return { ok: false, say: "पुष्टि कोडको समय सकिएको छ वा उपलब्ध छैन। कृपया फेरि कल गरेर बुकिङ सुरु गर्नुहोस्।" };
+
+  const expectedHash = Buffer.from(challenge.rows[0].otp_hash, "hex");
+  const suppliedHash = Buffer.from(hashVoipbinOtp(secret, fields.callId, fields.callerPhone, code), "hex");
+  if (expectedHash.length !== suppliedHash.length || !crypto.timingSafeEqual(expectedHash, suppliedHash)) {
+    await db.query(
+      "update voice_phone_verifications set attempts = least(attempts + 1, 5) where call_id = $1",
+      [fields.callId]
+    );
+    return { ok: false, say: "पुष्टि कोड मिलेन। कृपया फेरि सही कोड प्रयोग गरेर बुकिङ गर्नुहोस्।" };
+  }
+
+  const bookingSecret = String(process.env.VOICE_BOOKING_WEBHOOK_SECRET || "");
+  if (bookingSecret.length < 32) {
+    throw new HttpError(503, "GoRide phone booking is not configured.");
+  }
+  const bookingRoute = matchRoute("POST", "/api/voice/bookings");
+  if (!bookingRoute) throw new HttpError(500, "Phone booking handler is unavailable.");
+  let result;
+  try {
+    result = await bookingRoute.handler({
+      req: { headers: { authorization: "Bearer " + bookingSecret } },
+      body: {
+        callId: fields.callId,
+        callerPhone: fields.callerPhone,
+        callerName: fields.callerName,
+        callerVerified: true,
+        pickup: fields.pickup,
+        destination: fields.destination,
+        vehicle: fields.vehicle,
+        payment: fields.payment
+      }
+    });
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 409) {
+      return { ok: false, say: "यो फोन नम्बरबाट पहिले नै एउटा राइड चलिरहेको छ। कृपया हालको राइड पूरा भएपछि फेरि कल गर्नुहोस्।" };
+    }
+    if (error instanceof HttpError && error.status === 422) {
+      return { ok: false, say: "पिकअप वा गन्तव्यको स्थान स्पष्ट भएन। कृपया नजिकको चिनिने ठाउँ बताएर फेरि बुकिङ गर्नुहोस्।" };
+    }
+    throw error;
+  }
+  await db.query(
+    "update voice_phone_verifications set verified_at = now() where call_id = $1 and phone = $2",
+    [fields.callId, fields.callerPhone]
+  );
+  return {
+    ...result,
+    say: "धन्यवाद। तपाईंको GoRide बुकिङ प्राप्त भयो। राइड नम्बर " + result.rideId +
+      "। अनुमानित भाडा " + Number(result.fare) + " रुपैयाँ हो। चालक खोजिँदैछ।"
+  };
+});
+
 route("POST", "/api/rides", async ({ user, authUser, body }) => {
   // Any verified account can book: passengers, and drivers or admins whose sign-in email is verified.
   const canBook = user.role === "passenger" || (["driver", "admin"].includes(user.role) && authUser?.emailVerified === true);
