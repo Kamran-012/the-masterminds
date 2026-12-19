@@ -89,6 +89,23 @@ The callback URLs are:
 
 The flow sends `VOIPBIN_WEBHOOK_SECRET` in the HTTPS JSON body because VoIPBin's documented `webhook_send` action does not expose arbitrary HTTP headers. Keep the flow private to trusted administrators. Do not put this secret in a public repository or browser code. If it is exposed, rotate it immediately.
 
+## Nepal telephone-number and carrier setup
+
+VoIPBin is the PBX/CPaaS software layer; it does not automatically give GoRide a Nepal telephone number or PSTN connectivity.
+
+- **Ncell Business:** Ncell lists SIP IP-PABX under its business mobility services. Ask its enterprise team whether it can provide a SIP trunk or inbound number that can connect to the selected VoIPBin deployment, and confirm authentication, inbound routing, concurrent-call limits, charges and any number-forwarding restrictions. A normal consumer SIM is not automatically a SIP trunk.
+- **Nepal Telecom:** NTC's SIP PBX service supports multiple calls on one number, but NTC says the connection is through its private fibre/intranet and is not available over the public internet. This is generally an office/enterprise setup rather than a quick student demo.
+- **AirFone:** AirFone advertises a Nepal cloud PBX and Ncell SIP-line setup, and says existing numbers may be connected by forwarding or SIP. Treat it as a provider to evaluate, not a preconfigured GoRide integration: obtain its current written quote and API/webhook documentation, and test Nepali speech recognition and speech output before relying on it. Published pricing can change and its pages show different plan presentations.
+
+Official provider pages:
+- Ncell Business mobility services: https://www.ncell.com.np/en/business/mobility-services
+- Ncell Business contact: https://www.ncell.com.np/en/business/ncell-business/contact-ncell-business
+- Nepal Telecom SIP PBX: https://www.ntc.net.np/services/sip-pbx-service
+- AirFone Cloud PBX: https://airfone.app/cloud-pbx
+- AirFone pricing: https://airfone.app/pricing
+
+A real number, carrier agreement, account verification/KYC, payment and provider credentials must be arranged by an authorized adult or the hackathon/project organization. Do not publish a public booking number until the carrier and the full call-to-booking path have been tested.
+
 ## Cost and deployment reality
 
 The VoIPBin source code is open source, but that does not make a real telephone service free.
