@@ -27,11 +27,11 @@ test("creates a Nepali-only inbound flow with OTP verification", () => {
 
 test("rejects insecure callback URLs and weak secrets", () => {
   assert.throws(() => createGoRideInboundFlow({
-    aiId: "ai-1", publicBaseUrl: "http://goride.example",
+    aiId: "7f2c1c10-2b91-4d70-9f4a-9c9f1e8a1001", publicBaseUrl: "http://goride.example",
     webhookSecret: "test-secret-for-voipbin-flow-at-least-32-chars"
   }), /HTTPS/);
   assert.throws(() => createGoRideInboundFlow({
-    aiId: "ai-1", publicBaseUrl: "https://goride.example", webhookSecret: "short"
+    aiId: "7f2c1c10-2b91-4d70-9f4a-9c9f1e8a1001", publicBaseUrl: "https://goride.example", webhookSecret: "short"
   }), /32 characters/);
 });
 
