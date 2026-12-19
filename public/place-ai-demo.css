@@ -137,6 +137,19 @@ body.pai {
 .pai-sms { margin: 10px 0 0; max-width: 92%; background: #e9ecef; color: var(--gr-ink); border-radius: 16px 16px 16px 4px; padding: 9px 12px; font-size: 13px; line-height: 1.45; }
 .pai-sms-label { display: block; margin-top: 10px; font-size: 12px; color: var(--gr-muted); }
 
+/* SMS phone preview */
+.pai-phone { max-width: 340px; margin: 0 auto 6px; border: 10px solid var(--gr-ink); border-radius: 28px; background: #dfe6d8; overflow: hidden; box-shadow: var(--gr-shadow-lg); }
+.pai-phone-top { display: flex; justify-content: space-between; padding: 8px 14px; background: #c9d3bf; font: 700 13px ui-monospace, Menlo, monospace; color: #253021; }
+.pai-thread { list-style: none; margin: 0; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-height: 230px; max-height: 340px; overflow-y: auto; }
+.pai-bubble { max-width: 86%; padding: 8px 11px; border-radius: 14px; font: 500 14px/1.4 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; animation: pai-in var(--gr-dur) var(--gr-curve-enter); }
+.pai-bubble.is-in { align-self: flex-start; background: #fff; color: #1d2619; border-bottom-left-radius: 4px; }
+.pai-bubble.is-out { align-self: flex-end; background: #253021; color: #f1f5ec; border-bottom-right-radius: 4px; }
+.pai-bubble small { display: block; margin-top: 4px; font: 700 10px var(--gr-font); letter-spacing: .06em; text-transform: uppercase; opacity: .7; }
+.pai-phone-input { display: flex; gap: 6px; padding: 8px; background: #c9d3bf; }
+.pai-phone-input input { flex: 1; min-width: 0; border: 0; border-radius: 8px; padding: 9px 10px; font: 500 14px ui-monospace, Menlo, monospace; background: #fff; color: #1d2619; }
+.pai-phone-input button { border: 0; border-radius: 8px; padding: 0 14px; font: 700 13px var(--gr-font); background: #253021; color: #fff; cursor: pointer; }
+.pai-phone-input button[disabled] { opacity: .6; }
+
 /* test set */
 .pai-progress { height: 6px; background: var(--gr-surface-3); border-radius: var(--gr-radius-pill); overflow: hidden; margin-bottom: 14px; }
 .pai-progress span { display: block; height: 100%; width: 0; background: var(--gr-accent); transition: width 120ms linear; }

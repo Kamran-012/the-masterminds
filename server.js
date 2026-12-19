@@ -19,6 +19,7 @@ const { migrationState } = require("./lib/db-health");
 const places = require("./lib/places");
 const placeAi = require("./lib/place-ai");
 const placeRag = require("./lib/place-rag");
+const smsBooking = require("./lib/sms-booking");
 const eta = require("./lib/eta");
 const matching = require("./lib/matching");
 const demand = require("./lib/demand");
@@ -1136,6 +1137,12 @@ route("POST", "/api/voice/bookings", async ({ req, body }) => {
     throw new HttpError(401, "Voice booking service is not authorised.");
   }
   if (body.callerVerified !== true) throw new HttpError(403, "Caller phone verification is required.");
+  return createPhoneBooking(body);
+});
+
+/** Book a ride for a phone caller (voice or SMS). The caller is already verified by the channel.
+ * receipt: send the "we received your booking" SMS (the SMS channel sends its own reply instead). */
+async function createPhoneBooking(body, { receipt = true } = {}) {
   const callId = clean(body.callId, 160);
   if (!callId) throw new HttpError(400, "A unique call ID is required.");
   const callerPhone = sms.normalizeNepalPhone(body.callerPhone);
@@ -1187,7 +1194,7 @@ route("POST", "/api/voice/bookings", async ({ req, body }) => {
   });
   if (!ride.duplicate) {
     await tryDispatch(ride.id);
-    try {
+    if (receipt) try {
       await sms.sendSms({
         to: callerPhone,
         text: "GoRide: We received your phone booking request. Ride ID: " + ride.id + ". Fare: NPR " + Number(ride.fare) + ". We are finding an available driver.",
@@ -1203,6 +1210,65 @@ route("POST", "/api/voice/bookings", async ({ req, body }) => {
     fare: Number(ride.fare), status: ride.status,
     confirmation: "SMS is sent after a driver accepts the ride."
   };
+}
+
+/* ------------------------------ SMS booking ------------------------------ */
+// A basic phone texts "Rani Mandir pachhadi bata Traffic Chowk bike"; see docs/SMS_BOOKING.md.
+
+/** Cancel this phone's phone-booked ride while no driver has accepted it. */
+async function cancelPhoneRide(phone) {
+  const found = await db.query(
+    "select id from rides where passenger_phone = $1 and booking_source = 'phone' and status = 'searching' order by created_at desc limit 1",
+    [phone]
+  );
+  if (!found.rowCount) return { cancelled: false };
+  const rideId = found.rows[0].id;
+  const event = { sender: "Passenger", text: "Ride cancelled by passenger by SMS.", at: new Date().toISOString(), kind: "cancellation" };
+  return db.withClient(async client => {
+    await client.query("begin");
+    try {
+      await client.query("select pg_advisory_xact_lock(hashtext($1))", [String(rideId)]);
+      const updated = await client.query(
+        `update rides set status = 'cancelled', chat = coalesce(chat, '[]'::jsonb) || $2::jsonb, updated_at = now()
+          where id = $1 and status = 'searching' and passenger_phone = $3 returning id`,
+        [rideId, JSON.stringify([event]), phone]
+      );
+      if (updated.rowCount) {
+        await client.query("update ride_offers set status = 'cancelled', responded_at = now() where ride_id = $1 and status = 'offered'", [rideId]);
+      }
+      await client.query("commit");
+      return { cancelled: updated.rowCount > 0, rideId };
+    } catch (error) {
+      await client.query("rollback").catch(() => {});
+      throw error;
+    }
+  });
+}
+
+/** POST /api/sms/inbound: the SMS gateway forwards a rider's text; GoRide books, asks or hands over, and replies by SMS. */
+route("POST", "/api/sms/inbound", async ({ req, body }) => {
+  if (!hasVoiceToken(req)) throw new HttpError(401, "SMS gateway is not authorised.");
+  const from = sms.normalizeNepalPhone(body.from);
+  const messageId = clean(body.messageId, 120);
+  if (!messageId) throw new HttpError(400, "A unique message ID is required.");
+  const text = clean(body.text, 300);
+  const placeDb = await placeDatabase();
+  const out = await smsBooking.handleSms({ from, text, messageId }, {
+    understand: t => placeRag.understand({ text: t }, { limit: 5 }, { db: placeDb }),
+    book: b => createPhoneBooking({ ...b, callerVerified: true, payment: "Cash" }, { receipt: false }),
+    cancel: phone => cancelPhoneRide(phone)
+  });
+  let smsSent = false;
+  if (body.sendReply !== false) {
+    try {
+      await sms.sendSms({ to: from, text: out.reply, idempotencyKey: "sms-reply:" + messageId });
+      smsSent = true;
+    } catch (error) {
+      console.warn("[sms-booking] reply not sent:", error.code || "SMS_ERROR");
+    }
+  }
+  if (out.action === "handoff") console.warn("[sms-booking] hand over to a person:", out.reason || "unknown");
+  return { ok: true, action: out.action, reason: out.reason || null, reply: out.reply, rideId: out.rideId || null, smsSent };
 });
 
 
@@ -1997,6 +2063,30 @@ async function handlePlaceUnderstand(req, res) {
   }
 }
 
+/** POST /api/sms/preview: what GoRide would reply to a text, for the demo page. Books nothing, sends nothing. */
+async function handleSmsPreview(req, res) {
+  try {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
+    if (understandLimited(req)) {
+      res.setHeader("Retry-After", "60");
+      return sendJson(res, 429, { error: "Too many lookups. Please try again shortly." });
+    }
+    const body = await readBody(req);
+    const text = clean(body.text, 300);
+    const llm = body.llm === false || modelLimited(req) ? false : undefined;
+    const placeDb = await placeDatabase();
+    const out = await smsBooking.handleSms({ from: "", text, messageId: "preview" }, {
+      dryRun: true,
+      understand: t => placeRag.understand({ text: t }, { limit: 5, llm }, { db: placeDb })
+    });
+    return sendJson(res, 200, { ok: true, preview: true, action: out.action, reason: out.reason || null, reply: out.reply });
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error("sms preview failed:", err.message);
+    return sendJson(res, status, { error: status === 500 ? "Something went wrong on the server." : err.message });
+  }
+}
+
 /** The database for place retrieval, or null when it is not ready within PLACE_DB_WAIT_MS:
  * place lookups then answer from memory instead of waiting on a cold or missing Neon. */
 const PLACE_DB_WAIT_MS = 1500;
@@ -2492,7 +2582,8 @@ const requestHandler = async (req, res) => {
   if (!pathname.startsWith("/api/")) return serveStatic(req, res, pathname);
   if (pathname === "/api/places/understand") return handlePlaceUnderstand(req, res);
   if (pathname === "/api/places/learn") return handlePlaceLearn(req, res);
-  if (pathname !== "/api/voice/bookings" && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !isTrustedWrite(req)) {
+  if (pathname === "/api/sms/preview") return handleSmsPreview(req, res);
+  if (!["/api/voice/bookings", "/api/sms/inbound"].includes(pathname) && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !isTrustedWrite(req)) {
     return sendJson(res, 403, { error: "Cross-site request rejected." });
   }
 
@@ -2529,7 +2620,7 @@ const requestHandler = async (req, res) => {
     const matched = matchRoute(req.method, pathname);
     if (!matched) return sendJson(res, 404, { error: "Unknown API route." });
 
-    const authSession = ["/api/health", "/api/trip-status", "/api/admin/logout", "/api/voice/bookings"].includes(pathname) ? null : await getNeonAuthSession(req);
+    const authSession = ["/api/health", "/api/trip-status", "/api/admin/logout", "/api/voice/bookings", "/api/sms/inbound"].includes(pathname) ? null : await getNeonAuthSession(req);
     const authUser = authSession?.user || null;
     const profileUser = authSession ? await currentUser(authSession) : null;
     // Check every admin profile, including on shared routes such as state and GPS.

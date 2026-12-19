@@ -238,7 +238,7 @@
 
   $("askForm").addEventListener("submit", e => { e.preventDefault(); ask($("askText").value); });
   $("askText").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(e.target.value); } });
-  document.querySelectorAll(".pai-chip").forEach(chip => chip.addEventListener("click", () => {
+  document.querySelectorAll(".pai-chip:not(.pai-sms-chip)").forEach(chip => chip.addEventListener("click", () => {
     $("askText").value = chip.dataset.text; ask(chip.dataset.text);
   }));
 
@@ -276,6 +276,35 @@
       try { rec.start(); } catch { mic.setAttribute("aria-pressed", "false"); rec = null; }
     });
   }
+
+  /* ------------------------------- SMS ------------------------------- */
+  // Calls /api/sms/preview: the same planner as /api/sms/inbound, but nothing is booked or sent.
+  const ACTION_TAG = { book: "would book", ask: "asks again", handoff: "hands to a person", cancel: "cancel", help: "help" };
+  async function sendSms(text) {
+    text = String(text || "").trim();
+    if (!text) return;
+    const thread = $("smsThread"), btn = $("smsSend");
+    thread.append(h("li", { class: "pai-bubble is-out", text }));
+    $("smsText").value = "";
+    btn.disabled = true;
+    const typing = h("li", { class: "pai-bubble is-in", text: "…" });
+    thread.append(typing); thread.scrollTop = thread.scrollHeight;
+    try {
+      const body = { text };
+      if (!$("useLlm").checked) body.llm = false;
+      const res = await fetch(API.replace("/api/places/understand", "/api/sms/preview"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (res.status === 404) throw new Error("SMS booking isn't on this deployment yet.");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+      typing.replaceChildren(data.reply, h("small", { text: ACTION_TAG[data.action] || data.action }));
+    } catch (err) {
+      typing.replaceChildren(err.message || "Something went wrong.");
+    } finally {
+      btn.disabled = false; thread.scrollTop = thread.scrollHeight;
+    }
+  }
+  $("smsForm").addEventListener("submit", e => { e.preventDefault(); sendSms($("smsText").value); });
+  document.querySelectorAll(".pai-sms-chip").forEach(chip => chip.addEventListener("click", () => sendSms(chip.dataset.text)));
 
   /* ------------------------------ tabs ------------------------------- */
   document.querySelectorAll(".pai-tab").forEach(tab => tab.addEventListener("click", () => selectTab(tab.dataset.pane)));
