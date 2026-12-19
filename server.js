@@ -44,6 +44,7 @@ const callLive = require("./lib/call-live");
 const phoneLine = require("./lib/phone-line");
 const bookingAlerts = require("./lib/booking-alerts");
 const rideExpiry = require("./lib/ride-expiry");
+const callVocabulary = require("./lib/call-vocabulary");
 const callRecording = require("./lib/call-recording");
 const geminiModels = require("./lib/gemini-models");
 
@@ -2462,7 +2463,7 @@ async function handleCallRecording(req, res) {
     const out = await callRecording.handleRecording(upload, {
       normalizePhone: sms.normalizeNepalPhone,
       // A whole recorded call is longer than one call-desk turn, so give Gemini more time.
-      transcribe: clip => callStt.transcribe({ ...clip, timeoutMs: 45000, maxChars: 600, model: geminiModels.recordingModel() }),
+      transcribe: clip => callStt.transcribe({ ...clip, timeoutMs: 45000, maxChars: 600, model: geminiModels.recordingModel(), places: callVocabulary.placeVocabulary() }),
       firstTurn: async (transcript, lang) => callAgent.handleCallTurn({ transcript, state: null, lang }, callDeps(await placeDatabase())),
       book: (agreed, caller) => bookCall(agreed, caller),
       sendSms: message => sms.sendSms(message),
