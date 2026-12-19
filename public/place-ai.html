@@ -21,6 +21,7 @@
     <span class="pai-top-tag">Place AI</span>
     <nav class="pai-tabs" role="tablist" aria-label="Demo sections">
       <button class="pai-tab is-active" role="tab" aria-selected="true" aria-controls="paneTry" id="tabTry" data-pane="paneTry">Try it</button>
+      <button class="pai-tab" role="tab" aria-selected="false" aria-controls="paneSms" id="tabSms" data-pane="paneSms">SMS</button>
       <button class="pai-tab" role="tab" aria-selected="false" aria-controls="paneTest" id="tabTest" data-pane="paneTest">Test set</button>
     </nav>
   </header>
@@ -72,6 +73,30 @@
           <p class="pai-meta" id="meta"></p>
         </div>
         <p id="askError" class="pai-error" role="alert" hidden></p>
+      </div>
+
+      <div id="paneSms" role="tabpanel" aria-labelledby="tabSms" class="pai-pane" hidden>
+        <h1 class="pai-title">No smartphone? Just send an SMS.</h1>
+        <p class="pai-lede">A rider texts where to go from any basic phone. GoRide books when it is sure, asks when it isn't, and hands over to a person when it can't tell. This preview shows the real replies; it books nothing and sends no SMS.</p>
+        <div class="pai-phone" aria-label="Basic phone preview">
+          <div class="pai-phone-top"><span>GoRide</span><span>31000</span></div>
+          <ol class="pai-thread" id="smsThread" aria-live="polite">
+            <li class="pai-bubble is-in">GoRide: Kaha bata kaha jane lekhera pathaunus. Jastai: Traffic Chowk bata Koshi Hospital bike.</li>
+          </ol>
+          <form id="smsForm" class="pai-phone-input" autocomplete="off">
+            <label for="smsText" class="sr-only">SMS text</label>
+            <input id="smsText" maxlength="300" placeholder="Rani Mandir pachhadi bata Traffic Chowk bike" required>
+            <button type="submit" id="smsSend" aria-label="Send SMS">Send</button>
+          </form>
+        </div>
+        <div class="pai-examples" aria-label="SMS examples">
+          <span class="pai-examples-label">Try</span>
+          <button type="button" class="pai-chip pai-sms-chip" data-text="Rani Mandir pachhadi bata Traffic Chowk bike"><b>Books</b> Rani Mandir pachhadi bata Traffic Chowk bike</button>
+          <button type="button" class="pai-chip pai-sms-chip" data-text="Koshi hospital jane"><b>Asks</b> Koshi hospital jane</button>
+          <button type="button" class="pai-chip pai-sms-chip" data-text="Shiv Mandir bata airport"><b>Choices</b> Shiv Mandir bata airport</button>
+          <button type="button" class="pai-chip pai-sms-chip" data-text="mero sathi ko ghar bata college"><b>Hands over</b> mero sathi ko ghar bata college</button>
+          <button type="button" class="pai-chip pai-sms-chip" data-text="0"><b>Cancel</b> 0</button>
+        </div>
       </div>
 
       <div id="paneTest" role="tabpanel" aria-labelledby="tabTest" class="pai-pane" hidden>
