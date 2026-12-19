@@ -1249,14 +1249,6 @@ route("POST", "/api/voice/voipbin/otp/start", async ({ body }) => {
     throw new HttpError(403, "The caller has not confirmed the booking.");
   }
   const fields = validPhoneBookingFields(body);
-  const recent = await db.query(
-    "select count(*)::int as count from voice_phone_verifications where phone = $1 and created_at > now() - interval '10 minutes'",
-    [fields.callerPhone]
-  );
-  if (Number(recent.rows[0]?.count || 0) >= 3) {
-    throw new HttpError(429, "Too many verification messages. Please try again later.");
-  }
-
   const pending = await db.query(
     `select 1 from voice_phone_verifications
       where call_id = $1 and phone = $2 and expires_at > now()
@@ -1270,6 +1262,13 @@ route("POST", "/api/voice/voipbin/otp/start", async ({ body }) => {
       say: "तपाईंको फोन नम्बरमा पुष्टि कोड पठाइएको छ। कृपया फोनको keypad बाट छ अङ्कको कोड टाइप गर्नुहोस्।",
       expiresIn: 300
     };
+  }
+  const recent = await db.query(
+    "select count(*)::int as count from voice_phone_verifications where phone = $1 and created_at > now() - interval '10 minutes'",
+    [fields.callerPhone]
+  );
+  if (Number(recent.rows[0]?.count || 0) >= 3) {
+    throw new HttpError(429, "Too many verification messages. Please try again later.");
   }
 
   const code = sms.createOtp();
