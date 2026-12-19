@@ -13,10 +13,12 @@ const { handleAuthRoute, getNeonAuthSession, profileEmailOtp } = require("./lib/
 const { createAccountLinkingService } = require("./lib/account-linking");
 const adminAccess = require("./lib/admin-access");
 const { adminAuthUserIds } = adminAccess;
-const { isTrustedWrite, retryAfter, overLimit } = require("./lib/request-policy");
+const { isTrustedWrite, retryAfter, overLimit, clientAddress } = require("./lib/request-policy");
 const { subscriptionState } = require("./lib/subscriptions");
 const { migrationState } = require("./lib/db-health");
 const places = require("./lib/places");
+const placeAi = require("./lib/place-ai");
+const placeRag = require("./lib/place-rag");
 const eta = require("./lib/eta");
 const matching = require("./lib/matching");
 const demand = require("./lib/demand");
@@ -1142,6 +1144,8 @@ route("POST", "/api/voice/bookings", async ({ req, body }) => {
   if (previous.rowCount) return { ok: true, duplicate: true, rideId: previous.rows[0].id, status: previous.rows[0].status, fare: Number(previous.rows[0].fare) };
   const pickupText = clean(body.pickup, 200);
   const destinationText = clean(body.destination, 200);
+  // The caller's own words for the pickup, kept so the place AI can learn from the finished trip.
+  const pickupPhrase = clean(body.pickupPhrase, 300) || pickupText;
   const vehicle = clean(body.vehicle, 30) || "Bike";
   const payment = clean(body.payment, 30) || "Cash";
   if (!pickupText || !destinationText) throw new HttpError(400, "Pickup and destination are required.");
@@ -1171,8 +1175,8 @@ route("POST", "/api/voice/bookings", async ({ req, body }) => {
       );
       if (existing.rowCount) throw new HttpError(409, "This phone number already has an active GoRide booking.");
       const result = await client.query(
-        "insert into rides (id, passenger_phone, pickup, destination, vehicle, payment, fare, status, requested_female_driver, pickup_lat, pickup_lng, destination_lat, destination_lng, chat, booking_source, voice_call_id, voice_passenger_name) values ($1,$2,$3,$4,$5,$6,$7,'searching',false,$8,$9,$10,$11,'[]'::jsonb,'phone',$12,$13) returning id,pickup,destination,vehicle,fare,status",
-        [newId("R"), callerPhone, resolved.pickup.place.name, resolved.destination.place.name, vehicle, payment, quote.fare, pickupCoords.lat, pickupCoords.lng, destinationCoords.lat, destinationCoords.lng, callId, callerName || null]
+        "insert into rides (id, passenger_phone, pickup, destination, vehicle, payment, fare, status, requested_female_driver, pickup_lat, pickup_lng, destination_lat, destination_lng, chat, booking_source, voice_call_id, voice_passenger_name, pickup_phrase) values ($1,$2,$3,$4,$5,$6,$7,'searching',false,$8,$9,$10,$11,'[]'::jsonb,'phone',$12,$13,$14) returning id,pickup,destination,vehicle,fare,status",
+        [newId("R"), callerPhone, resolved.pickup.place.name, resolved.destination.place.name, vehicle, payment, quote.fare, pickupCoords.lat, pickupCoords.lng, destinationCoords.lat, destinationCoords.lng, callId, callerName || null, pickupPhrase]
       );
       await client.query("commit");
       return result.rows[0];
@@ -1400,6 +1404,7 @@ route("POST", "/api/voice/voipbin/otp/booking", async ({ body }) => {
   };
 });
 
+
 route("POST", "/api/rides", async ({ user, authUser, body }) => {
   // Any verified account can book: passengers, and drivers or admins whose sign-in email is verified.
   const canBook = user.role === "passenger" || (["driver", "admin"].includes(user.role) && authUser?.emailVerified === true);
@@ -1613,6 +1618,9 @@ route("PATCH", "/api/rides/:id", async ({ user, params, body }) => {
       throw new HttpError(409, "Mark your arrival before starting this trip.");
     }
     const started = await trips.startRide(db, ride.id, user.phone, body.pickupPin);
+    // Where the driver really picked the rider up; the place AI learns from it when the trip completes.
+    await placeRag.recordActualPickup(db, ride.id, user.phone)
+      .catch(error => console.warn("[place-ai] actual pickup not recorded:", error.code || error.message));
     return mapRide(started, user);
   }
 
@@ -1630,6 +1638,8 @@ route("PATCH", "/api/rides/:id", async ({ user, params, body }) => {
       [ride.id, commission, earning, user.phone]
     );
     if (!updated.rowCount) throw new HttpError(409, "This ride is no longer assigned to you.");
+    await placeRag.learnFromRide(db, updated.rows[0])
+      .catch(error => console.warn("[place-ai] trip not learned:", error.code || error.message));
     return mapRide(updated.rows[0], user);
   }
 
@@ -1920,16 +1930,154 @@ route("DELETE", "/api/locations/mine", async ({ user }) => {
 
 /* --------------------------- assistive features --------------------------- */
 
-async function placeIndex() {
-  try {
-    const rows = await db.query(
-      "select alias, place_name, area, lat, lng, kind from place_aliases order by id"
-    );
-    return places.createPlaceIndex(rows.rows);
-  } catch {
-    // Migration 020 not applied yet: stay usable with an empty index.
-    return places.createPlaceIndex([]);
+/* Place understanding for the phone/voice system (docs/PLACE_AI.md).
+ * Read-only. Handled before the sign-in and same-origin checks. It retrieves from
+ * Postgres when the database is ready within PLACE_DB_WAIT_MS and from memory
+ * otherwise, so it stays up when Neon is down. Callers with the voice
+ * service token are not rate limited; anonymous callers get 120 requests a minute
+ * per address on each server instance, of which 20 may use the model. */
+const understandHits = new Map();
+const understandModelHits = new Map();
+function placeRateExceeded(hits, req, max) {
+  const now = Date.now();
+  const key = clientAddress(req) || "unknown";
+  const hit = hits.get(key);
+  if (!hit || now - hit.start > 60000) {
+    if (hits.size > 5000) hits.clear();
+    hits.set(key, { start: now, count: 1 });
+    return false;
   }
+  hit.count++;
+  return hit.count > max;
+}
+function understandLimited(req) {
+  return !hasVoiceToken(req) && placeRateExceeded(understandHits, req, 120);
+}
+// Model calls cost money: anonymous callers get 20 a minute, then the rules answer alone.
+function modelLimited(req) {
+  return !hasVoiceToken(req) && placeRateExceeded(understandModelHits, req, 20);
+}
+
+async function handlePlaceUnderstand(req, res) {
+  try {
+    if (!["GET", "POST"].includes(req.method)) return sendJson(res, 405, { error: "Use GET or POST." });
+    if (understandLimited(req)) {
+      res.setHeader("Retry-After", "60");
+      return sendJson(res, 429, { error: "Too many place lookups. Please try again shortly." });
+    }
+    let body = {};
+    if (req.method === "POST") {
+      body = await readBody(req);
+    } else {
+      const params = new URL(req.url, "http://localhost").searchParams;
+      body = {
+        text: params.get("text") || params.get("q") || "",
+        pickup: params.get("pickup") || "",
+        destination: params.get("destination") || "",
+        limit: params.get("limit"),
+        llm: params.get("llm"),
+        near: params.get("lat") && params.get("lng") ? { lat: params.get("lat"), lng: params.get("lng") } : null
+      };
+    }
+    const text = clean(body.text, 300);
+    const pickup = clean(body.pickup, 300);
+    const destination = clean(body.destination, 300);
+    if (!text && !pickup && !destination) {
+      throw new HttpError(400, "Send text, or pickup and/or destination.");
+    }
+    const near = body.near && typeof body.near === "object" ? body.near : null;
+    const llm = body.llm === false || body.llm === "false" || body.llm === "0" || modelLimited(req) ? false : undefined;
+    const placeDb = await placeDatabase();
+    const result = await placeRag.understand(text ? { text } : { pickup, destination }, { limit: body.limit, near, llm }, { db: placeDb });
+    return sendJson(res, 200, result);
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error("place understanding failed:", err.message);
+    return sendJson(res, status, { error: status === 500 ? "Something went wrong on the server." : err.message });
+  }
+}
+
+/** The database for place retrieval, or null when it is not ready within PLACE_DB_WAIT_MS:
+ * place lookups then answer from memory instead of waiting on a cold or missing Neon. */
+const PLACE_DB_WAIT_MS = 1500;
+async function placeDatabase() {
+  if (!process.env.DATABASE_URL) return null;
+  let timer;
+  try {
+    const ready = await Promise.race([
+      ensureDb().then(() => true),
+      new Promise(resolve => { timer = setTimeout(() => resolve(false), PLACE_DB_WAIT_MS); })
+    ]);
+    return ready ? db : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function hasVoiceToken(req) {
+  const expected = String(process.env.VOICE_BOOKING_WEBHOOK_SECRET || "");
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  const expectedBytes = Buffer.from(expected);
+  const suppliedBytes = Buffer.from(supplied);
+  return Boolean(expected) && suppliedBytes.length === expectedBytes.length &&
+    crypto.timingSafeEqual(suppliedBytes, expectedBytes);
+}
+
+/** POST /api/places/learn: the call system (or an operator tool) teaches a phrase -> point. */
+async function handlePlaceLearn(req, res) {
+  try {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
+    if (!hasVoiceToken(req)) throw new HttpError(401, "Place learning needs the voice service token.");
+    const body = await readBody(req);
+    const phrase = clean(body.phrase, 300);
+    const lat = Number(body.lat);
+    const lng = Number(body.lng);
+    if (!phrase) throw new HttpError(400, "Send the rider's phrase.");
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < 26.3 || lat > 26.7 || lng < 87.1 || lng > 87.5) {
+      throw new HttpError(400, "lat and lng must be a point in or near Biratnagar.");
+    }
+    const rideId = body.rideId == null || body.rideId === "" ? null : clean(body.rideId, 40);
+    const placeDb = await placeDatabase();
+    if (!placeDb) throw new HttpError(503, "The place database is not available right now.");
+    let id;
+    try {
+      id = await placeRag.learnManual(placeDb, { phrase, lat, lng, rideId });
+    } catch (error) {
+      if (error.code === "23503") throw new HttpError(400, "rideId does not match a ride.");
+      throw error;
+    }
+    if (id === null) return sendJson(res, 200, { ok: true, id: null, saved: false, reason: "Nothing to learn from this phrase, it was already learned for this ride, or the place tables are not set up." });
+    return sendJson(res, 200, { ok: true, id, saved: true });
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error("place learning failed:", err.message);
+    return sendJson(res, status, { error: status === 500 ? "Something went wrong on the server." : err.message });
+  }
+}
+
+// Biratnagar knowledge base (OpenStreetMap + hand-made aliases), built once per instance.
+// Order decides which coordinate wins when a name exists twice: places verified on
+// OpenStreetMap first, then place_aliases rows, then hand estimates. (The seeded
+// "Birat Medical College" row is about 9.6 km from the mapped hospital.)
+let knowledgeRows = null;
+function placeKnowledgeRows() {
+  if (!knowledgeRows) knowledgeRows = placeAi.placeIndexRows();
+  return knowledgeRows;
+}
+
+async function placeIndex() {
+  let rows = [];
+  try {
+    rows = (await db.query(
+      "select alias, place_name, area, lat, lng, kind from place_aliases order by id"
+    )).rows;
+  } catch {
+    // Migration 020 not applied yet: stay usable with the knowledge base alone.
+  }
+  const knowledge = placeKnowledgeRows();
+  return places.createPlaceIndex(knowledge.filter(row => row.verified).concat(rows, knowledge.filter(row => !row.verified)));
 }
 
 // 2. Pickup-point assistant: alias lookup, suggestions and geographic snapping.
@@ -2342,6 +2490,8 @@ const requestHandler = async (req, res) => {
     return sendJson(res, 400, { error: "Malformed request URL." });
   }
   if (!pathname.startsWith("/api/")) return serveStatic(req, res, pathname);
+  if (pathname === "/api/places/understand") return handlePlaceUnderstand(req, res);
+  if (pathname === "/api/places/learn") return handlePlaceLearn(req, res);
   if (pathname !== "/api/voice/bookings" && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !isTrustedWrite(req)) {
     return sendJson(res, 403, { error: "Cross-site request rejected." });
   }
