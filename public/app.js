@@ -94,9 +94,14 @@ async function bootstrap() {
       location.replace("/auth.html");
       return;
     }
+    // Keep administrator accounts on the dedicated operations portal.
+    // The main passenger/driver site must never silently open for an admin account.
+    if (auth.user.role === "admin" && !isAdminPage()) {
+      location.replace("/admin");
+      return;
+    }
     // A passenger/driver session must not redirect away from the admin login.
-    // Leave the dedicated login gate visible; the admin sign-in form can replace
-    // this session, and the server still enforces admin-only API permissions.
+    // Leave the dedicated login gate visible; only an authorized admin can enter.
     if (isAdminPage() && auth.user.role !== "admin") return;
     setSession({ user: auth.user });
     document.body.classList.toggle("admin-authenticated", isAdminPage());
@@ -107,9 +112,7 @@ async function bootstrap() {
         // Drivers can also ride, so they keep the passenger view as well as their own.
         : tab.dataset.view !== auth.user.role && !(auth.user.role === "driver" && tab.dataset.view === "passenger");
     });
-    const initialView = auth.user.role === "admin" && !isAdminPage()
-      ? "passenger"
-      : auth.user.role;
+    const initialView = auth.user.role;
     document.querySelectorAll(".view").forEach(view => {
       view.classList.toggle("active", view.id === initialView + "View");
     });
