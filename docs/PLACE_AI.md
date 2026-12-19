@@ -16,7 +16,10 @@ the call system. This endpoint only reports what it understood and how sure it i
     (4 s) or `"llm": false` is sent, the rules scorer chooses instead. The answer
     has the same shape either way, and `method` says which one decided.
 - **Always answers.** Without the database and without the model, it still
-  answers from memory in about 1–5 ms.
+  answers from memory in about 1–5 ms. If the database is not ready within
+  1.5 s (cold start, Neon down), that request answers from memory
+  (`"retrieval": "memory"`). With Postgres and no model, a warm request takes
+  about 10–25 ms; the model adds its own time (`llm.ms`, at most 4 s).
 - **Knowledge.** Named OpenStreetMap features in and around Biratnagar from
   `geo/biratnagar-places.json`, plus hand-made local aliases in
   `lib/biratnagar-landmarks.js`. See [Current data](#current-data) for what is
@@ -42,7 +45,8 @@ Headers:
 - `Authorization: Bearer <VOICE_BOOKING_WEBHOOK_SECRET>` is optional. Send it
   from the call server: callers with the token are not rate limited. Calls
   without it are limited to 120 requests a minute per IP address on each server
-  instance, then get `429` with `Retry-After: 60`.
+  instance, then get `429` with `Retry-After: 60`. Of those, 20 a minute may use the
+  model; the rest answer with the rules (`"llm": { "error": "disabled" }`).
 - No cookie, Origin header or sign-in is needed. The endpoint is read-only and
   returns no personal data.
 
@@ -89,7 +93,8 @@ not know.
   "method": "llm",               // who chose the final answer: "llm" or "rules"
   "retrieval": "postgres",       // where the candidates came from: "postgres" or "memory"
   "llm": { "used": true, "model": "gemini-2.5-flash", "ms": 820, "error": null },
-                                 // error: null | "no_key" | "disabled" | "timeout" | "http_<status>" | "bad_answer"
+                                 // error: null | "no_key" | "disabled" | "timeout" | "unreachable"
+                                 //        | "http_<status>" | "bad_answer" | "no_candidates"
   "attribution": "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)",
   "data": { "places": 9000, "osmTimestamp": "2026-12-19T..." },
   "tookMs": 1.4
@@ -111,8 +116,8 @@ resolve to the same place.
 | `ruleConfidence` | The rules scorer's confidence for its own best candidate, always present. Useful to compare with the model's. |
 | `candidates[].id` | Stable id: `osm:n123` / `osm:w456` (OpenStreetMap), `curated:traffic-chowk` (hand-made), or `learned:<n>` (pickup point learned from finished trips). |
 | `candidates[].trips` | Learned candidates only: how many finished trips the point is based on. |
-| `status` | `matched`: one place clearly fits. `ambiguous`: two or more different places (over 300 m apart) score about the same, or the match is weak. `not_found`: nothing usable. `lat`/`lng`/`name`/`bookingName` are `null`, except when only a ward was given (then the ward centre). |
-| `confidence` | The best candidate's score, lowered when a different place scores close to it, when the coordinate is only an estimate, or when a reference place is far from the result. |
+| `status` | When the model chose: `matched` if its confidence is ≥ 0.5, `ambiguous` below that, `not_found` if it said no candidate fits (the candidates are still listed). When the rules chose: `matched`: one place clearly fits. `ambiguous`: two or more different places (over 300 m apart) score about the same, or the match is weak. `not_found`: nothing usable. `lat`/`lng`/`name`/`bookingName` are `null`, except when only a ward was given (then the ward centre). |
+| `confidence` when `chosenBy` is `"rules"` | The best candidate's score, lowered when a different place scores close to it, when the coordinate is only an estimate, or when a reference place is far from the result. |
 | `lat`, `lng`, `radiusM` | Best estimate. With a relation ("pachhadi", "najik"), the coordinate is the reference place itself and `radiusM` is wider, because the side is unknown. |
 | `relation` | `{ type, word, side? }`, where `type` is one of `behind`, `front`, `opposite`, `near`, `inside`, `corner`, `gate`, and `side` is `left`/`right` when said. |
 | `anchor` | Present when the caller named a place next to another place ("Traffic Chowk najik ko Kali Mandir"): the reference place used to pick the right Kali Mandir. |
@@ -176,17 +181,24 @@ it with the caller. It requires `Authorization: Bearer <VOICE_BOOKING_WEBHOOK_SE
 { "phrase": "Rani Mandir pachhadi", "lat": 26.4183, "lng": 87.2679, "rideId": "R123" }
 ```
 
-Returns `200 { "ok": true, "id": 42 }`.
+`rideId` is optional; each ride can teach one point (a second call for the same
+ride is ignored). The point is retrievable on the next request.
+
+Returns `200 { "ok": true, "id": 42, "saved": true }`, or
+`200 { "ok": true, "id": null, "saved": false, "reason": "..." }` when nothing was
+saved (the phrase has no place words, e.g. "My current location"; the ride
+already taught a point; or the tables are not migrated yet).
 
 | Status | When |
 |---|---|
-| `400` | Missing phrase or coordinates outside Biratnagar. |
+| `400` | Missing phrase, coordinates outside Biratnagar (lat 26.3–26.7, lng 87.1–87.5), or a `rideId` that does not exist. |
 | `401` | No valid token. |
+| `405` | Method other than POST. |
 | `503` | Database unavailable. |
 
 ### Database setup
 
-Migration `db/migrations/033_place_rag.sql` creates `place_records` and
+Migration `db/migrations/034_place_rag.sql` creates `place_records` and
 `place_learned`, and `rides.pickup_phrase`, `rides.actual_pickup_lat` and
 `rides.actual_pickup_lng`. It enables `pg_trgm`, and `vector` where the server
 offers it (Neon does; without it the embedding column is skipped and trigram
@@ -201,6 +213,12 @@ DATABASE_URL=... npm run places:sync    # upserts geo/biratnagar-places.json + c
 ```
 
 Until `places:sync` has run, retrieval uses the in-memory index (`"retrieval": "memory"`).
+Run it again whenever `geo/biratnagar-places.json` or the curated list changes.
+
+Tests: `npm test` covers the model step with a mocked Gemini and needs no
+database. To also test Postgres retrieval and learning, point
+`PLACE_RAG_TEST_DATABASE_URL` at a throwaway database (local, or a Neon test
+branch) with the migrations applied. Never point it at the live database.
 
 ## Booking with the result
 
@@ -280,6 +298,9 @@ picks the new file up with no code change.
   - corner: mod, mor, kuna, corner, ghumti
   - gate: gate, dhoka
   - left/right: baya, dayan, debre, dahine, left, right
+- **Clauses.** Commas, `।` and sentence ends separate clauses, so
+  "मेरो घर कालि मन्दिर नजिक, बसपार्क जानु छ" gives the pickup near Kali Mandir and
+  the destination Bus Park. A clause of filler only ("… janu chha") is dropped.
 - **Trip markers.**
   - from: bata/बाट, dekhi/देखि, se, Maithili `s`, "from …"
   - to: samma/सम्म, tak, dhari, jana, jaib/jayeb (Maithili), pugnu, chhodnu, "to …"

@@ -10,14 +10,14 @@ async function server(t, settings = {}) {
   const before = process.env;
   process.env = {
     ...before, NODE_ENV: "production", VERCEL: "1", SMS_PROVIDER: "disabled",
-    DATABASE_URL: "postgresql://127.0.0.1:1/unused", DATABASE_URL_UNPOOLED: "", ...settings
+    DATABASE_URL: "postgresql://127.0.0.1:1/unused", DATABASE_URL_UNPOOLED: "", GEMINI_API_KEY: "", ...settings
   };
   t.after(() => {
     process.env = before;
     delete require.cache[require.resolve("../server")];
     delete require.cache[require.resolve("../db")];
   });
-  const init = t.mock.method(require("../db"), "init", async () => { throw new Error("DB unavailable"); });
+  const init = t.mock.method(require("../db"), "init", settings.initImpl || (async () => { throw new Error("DB unavailable"); }));
   const srv = http.createServer(require("../server"));
   srv.listen(0, "127.0.0.1");
   await once(srv, "listening");
@@ -41,7 +41,38 @@ test("a server-to-server POST resolves a trip without the database or a sign-in"
   assert.equal(body.pickup.name, "Traffic Chowk");
   assert.equal(body.destination.name, "Koshi Hospital");
   assert.match(body.attribution, /OpenStreetMap/);
-  assert.equal(init.mock.callCount(), 0);
+  // The database was tried, failed, and the answer came from memory with the rules scorer.
+  assert.equal(init.mock.callCount(), 1);
+  assert.equal(body.retrieval, "memory");
+  assert.equal(body.method, "rules");
+  assert.equal(body.llm.used, false);
+  assert.equal(body.llm.error, "no_key");
+  assert.equal(body.pickup.chosenBy, "rules");
+});
+
+test("a database that hangs does not hold up the answer", async t => {
+  const { call } = await server(t, { initImpl: () => new Promise(() => {}) });
+  const started = Date.now();
+  const res = await call("/api/places/understand", post({ text: "airport", llm: false }));
+  const body = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.retrieval, "memory");
+  assert.equal(body.llm.error, "disabled");
+  assert.ok(Date.now() - started < 3000, "answered within the database wait");
+});
+
+test("learning needs the voice token, a phrase and a Biratnagar point", async t => {
+  const { call } = await server(t, { VOICE_BOOKING_WEBHOOK_SECRET: "test-voice-secret" });
+  const auth = { Authorization: "Bearer test-voice-secret" };
+  const good = { phrase: "Rani Mandir pachhadi", lat: 26.4705, lng: 87.2812 };
+  assert.equal((await call("/api/places/learn", post(good))).status, 401);
+  assert.equal((await call("/api/places/learn", post(good, { Authorization: "Bearer nope" }))).status, 401);
+  assert.equal((await call("/api/places/learn", { method: "GET", headers: auth })).status, 405);
+  assert.equal((await call("/api/places/learn", post({ ...good, phrase: "" }, auth))).status, 400);
+  assert.equal((await call("/api/places/learn", post({ ...good, lat: 27.7 }, auth))).status, 400);
+  const down = await call("/api/places/learn", post(good, auth));
+  assert.equal(down.status, 503);
+  assert.match((await down.json()).error, /not available/);
 });
 
 test("GET works for quick checks and reports relations", async t => {
