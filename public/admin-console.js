@@ -9,6 +9,8 @@
   const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
   const nepal = { timeZone: "Asia/Kathmandu" };
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  // A phone number the admin can tap to call; plain text when there is none.
+  const tel = (value, none) => value ? '<a href="tel:'+esc(value)+'">'+esc(value)+'</a>' : esc(none);
   const date = value => value ? new Date(value).toLocaleString("en-IN", { ...nepal, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "–";
   const clock = value => new Date(value).toLocaleTimeString("en-IN", { ...nepal, hour: "numeric", minute: "2-digit" });
   const minutesSince = value => Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 60000));
@@ -190,7 +192,7 @@
       '<div class="desk-wait" aria-label="Waiting time"><b>'+esc(waitText(x.created_at))+'</b><small>waiting</small></div>'+
       '<ol class="desk-route" aria-label="Trip"><li>'+esc(x.pickup)+'</li><li>'+esc(x.destination)+'</li></ol>'+
       '<div class="admin-item-actions"><button type="button" class="secondary-btn" data-find-driver="'+esc(x.id)+'">Find a driver</button></div>'+
-      '<p class="desk-meta">'+esc(x.vehicle)+', '+esc(money(x.fare))+', '+esc(String(x.payment || "").toLowerCase())+'. Rider '+esc(x.passenger_phone || "unknown")+'</p>'+
+      '<p class="desk-meta">'+esc(x.vehicle)+', '+esc(money(x.fare))+', '+esc(String(x.payment || "").toLowerCase())+'. Rider '+tel(x.passenger_phone, "unknown")+'</p>'+
       '<div class="admin-item-drivers" hidden></div></article>'
     ).join("") : empty("No riders are waiting", "When a request goes unanswered it shows up here with a running timer.");
     tickWaits();
@@ -416,7 +418,7 @@
       body.innerHTML = rows.length ? rows.map(x => '<tr><td><strong>'+esc(x.name)+'</strong></td><td>'+esc(x.phone)+'<small>'+esc(x.email || "")+'</small></td><td>'+esc(roleLabel[x.role] || x.role)+'</td><td>'+esc(date(x.created_at))+'</td></tr>').join("") : '<tr><td colspan="4">Nobody matches.</td></tr>';
     } else if (state.section === "rides") {
       head.innerHTML = "<tr><th>Trip</th><th>People</th><th>Status</th><th>Fare</th><th>When</th></tr>";
-      body.innerHTML = rows.length ? rows.map(x => '<tr><td><strong>'+esc(x.pickup)+'</strong><small>to '+esc(x.destination)+', '+esc(x.vehicle)+'</small></td><td>'+esc(x.passenger_phone || "Rider unknown")+'<small>Driver: '+esc(x.driver_phone || "none yet")+'</small></td><td>'+statusTag(x.status, rideLabel[x.status] || words(x.status))+''+(x.rating ? '<small>★ '+esc(x.rating)+'</small>' : "")+'</td><td>'+esc(money(x.fare))+'<small>'+esc(x.payment)+'</small></td><td>'+esc(date(x.created_at))+'</td></tr>').join("") : '<tr><td colspan="5">No rides match.</td></tr>';
+      body.innerHTML = rows.length ? rows.map(x => '<tr><td><strong>'+esc(x.pickup)+'</strong><small>to '+esc(x.destination)+', '+esc(x.vehicle)+'</small></td><td>'+tel(x.passenger_phone, "Rider unknown")+'<small>Driver: '+tel(x.driver_phone, "none yet")+'</small></td><td>'+statusTag(x.status, rideLabel[x.status] || words(x.status))+''+(x.rating ? '<small>★ '+esc(x.rating)+'</small>' : "")+'</td><td>'+esc(money(x.fare))+'<small>'+esc(x.payment)+'</small></td><td>'+esc(date(x.created_at))+'</td></tr>').join("") : '<tr><td colspan="5">No rides match.</td></tr>';
     } else if (state.section === "applications") {
       head.innerHTML = "<tr><th>Driver</th><th>Vehicle</th><th>Status</th><th>Decision</th></tr>";
       body.innerHTML = rows.length ? rows.map(x => '<tr><td><strong>'+esc(x.name)+'</strong><small>'+esc(x.phone)+'</small></td><td>'+esc(x.vehicle)+'<small>'+esc(x.vehicle_number || "No number plate")+'</small><small>Licence: '+esc(x.license || "not given")+'</small></td><td>'+statusTag(x.status, appLabel[x.status] || words(x.status))+'<small>'+esc(x.admin_note || "")+'</small></td><td><div class="admin-item-actions">'+(x.status === "approved" ? "" : '<button class="secondary-btn" data-app-action="approved" data-app-id="'+esc(x.id)+'">Approve</button>')+(["rejected","suspended"].includes(x.status) ? "" : '<button class="secondary-btn" data-app-action="rejected" data-app-id="'+esc(x.id)+'">Reject</button>')+'</div></td></tr>').join("") : '<tr><td colspan="4">No driver applications match.</td></tr>';

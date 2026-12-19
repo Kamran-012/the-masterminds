@@ -21,3 +21,10 @@ test("the server sends it only after the accept, only for phone bookings, once p
   assert.match(block, /idempotencyKey: "phone-ride-driver-contact:" \+ accepted\.id/);
   assert.match(block, /setting\.smsMode && setting\.smsPhone \? setting\.smsPhone : user\.phone/);
 });
+
+test("the admin website shows rider and driver numbers as tap-to-call links", () => {
+  const admin = fs.readFileSync(path.join(__dirname, "..", "public", "admin-console.js"), "utf8");
+  assert.match(admin, /const tel = \(value, none\) => value \? '<a href="tel:'\+esc\(value\)\+'">'\+esc\(value\)\+'<\/a>' : esc\(none\);/);
+  assert.match(admin, /Rider '\+tel\(x\.passenger_phone, "unknown"\)/);
+  assert.match(admin, /tel\(x\.passenger_phone, "Rider unknown"\)\+'<small>Driver: '\+tel\(x\.driver_phone, "none yet"\)/);
+});
