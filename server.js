@@ -193,7 +193,7 @@ function mapRide(row, viewer = {}) {
     // Keep contact numbers private; a driver only receives their own assignment number.
     passengerPhone: isAdmin || isPassenger || (isAssignedDriver && row.booking_source === "phone") ? row.passenger_phone || "" : "",
     bookingSource: row.booking_source || "app",
-    passengerName: isAdmin || isAssignedDriver ? row.passenger_name || "" : "",
+    passengerName: isAdmin || isAssignedDriver ? row.voice_passenger_name || row.passenger_name || "" : "",
     driverPhone: isAdmin || isAssignedDriver ? row.driver_phone || "" : "",
     driverName: isAdmin || isPassenger ? row.driver_name || "" : "",
     commission: row.commission,
@@ -1109,6 +1109,7 @@ route("POST", "/api/voice/bookings", async ({ req, body }) => {
   const callId = clean(body.callId, 160);
   if (!callId) throw new HttpError(400, "A unique call ID is required.");
   const callerPhone = sms.normalizeNepalPhone(body.callerPhone);
+  const callerName = clean(body.callerName, 80);
   const previous = await db.query("select id, status, fare from rides where voice_call_id = $1", [callId]);
   if (previous.rowCount) return { ok: true, duplicate: true, rideId: previous.rows[0].id, status: previous.rows[0].status, fare: Number(previous.rows[0].fare) };
   const pickupText = clean(body.pickup, 200);
@@ -1142,8 +1143,8 @@ route("POST", "/api/voice/bookings", async ({ req, body }) => {
       );
       if (existing.rowCount) throw new HttpError(409, "This phone number already has an active GoRide booking.");
       const result = await client.query(
-        "insert into rides (id, passenger_phone, pickup, destination, vehicle, payment, fare, status, requested_female_driver, pickup_lat, pickup_lng, destination_lat, destination_lng, chat, booking_source, voice_call_id) values ($1,$2,$3,$4,$5,$6,$7,'searching',false,$8,$9,$10,$11,'[]'::jsonb,'phone',$12) returning id,pickup,destination,vehicle,fare,status",
-        [newId("R"), callerPhone, resolved.pickup.place.name, resolved.destination.place.name, vehicle, payment, quote.fare, pickupCoords.lat, pickupCoords.lng, destinationCoords.lat, destinationCoords.lng, callId]
+        "insert into rides (id, passenger_phone, pickup, destination, vehicle, payment, fare, status, requested_female_driver, pickup_lat, pickup_lng, destination_lat, destination_lng, chat, booking_source, voice_call_id, voice_passenger_name) values ($1,$2,$3,$4,$5,$6,$7,'searching',false,$8,$9,$10,$11,'[]'::jsonb,'phone',$12,$13) returning id,pickup,destination,vehicle,fare,status",
+        [newId("R"), callerPhone, resolved.pickup.place.name, resolved.destination.place.name, vehicle, payment, quote.fare, pickupCoords.lat, pickupCoords.lng, destinationCoords.lat, destinationCoords.lng, callId, callerName || null]
       );
       await client.query("commit");
       return result.rows[0];
@@ -1332,7 +1333,7 @@ route("PATCH", "/api/rides/:id", async ({ user, params, body }) => {
         const driverName = driver.rows[0]?.name || "your driver";
         await sms.sendSms({
           to: accepted.passenger_phone,
-          text: "GoRide: Your phone booking is confirmed. Driver: " + driverName + ". Contact: " + user.phone + ". Ride ID: " + accepted.id + ". Pickup: " + accepted.pickup + ". Destination: " + accepted.destination + ".",
+          text: "GoRide: Your phone booking is confirmed. Passenger: " + (accepted.voice_passenger_name || "Customer") + ". Driver: " + driverName + ". Contact: " + user.phone + ". Ride ID: " + accepted.id + ". Pickup: " + accepted.pickup + ". Destination: " + accepted.destination + ".",
           idempotencyKey: "phone-ride-accepted:" + accepted.id
         });
       } catch (error) {
