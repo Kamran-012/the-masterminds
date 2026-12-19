@@ -1249,6 +1249,7 @@ route("POST", "/api/voice/voipbin/otp/start", async ({ body }) => {
     throw new HttpError(403, "The caller has not confirmed the booking.");
   }
   const fields = validPhoneBookingFields(body);
+  await db.query("delete from voice_phone_verifications where created_at < now() - interval '1 day'");
   const pending = await db.query(
     `select 1 from voice_phone_verifications
       where call_id = $1 and phone = $2 and expires_at > now()
