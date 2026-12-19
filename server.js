@@ -1394,6 +1394,25 @@ async function cancelPhoneRide(phone) {
   });
 }
 
+/** Active ride for this phone, with the assigned driver's name, phone and plate (for the SMS STATUS reply). */
+async function phoneRideStatus(phone) {
+  const found = await db.query(
+    `select r.id, r.status, r.driver_phone, du.name as driver_name, a.vehicle_number
+       from rides r
+       left join users du on du.phone = r.driver_phone and du.role = 'driver'
+       left join driver_applications a on a.phone = r.driver_phone and a.status = 'approved'
+      where r.passenger_phone = $1 and r.status in ('searching','accepted','arrived','in_progress')
+      order by r.created_at desc limit 1`,
+    [phone]
+  );
+  const row = found.rows[0];
+  if (!row) return null;
+  return {
+    rideId: row.id, status: row.status, driverPhone: row.driver_phone || "",
+    driverName: row.driver_name || "", plate: row.vehicle_number || ""
+  };
+}
+
 /** POST /api/sms/inbound: the SMS gateway forwards a rider's text; GoRide books, asks or hands over, and replies by SMS. */
 route("POST", "/api/sms/inbound", async ({ req, body }) => {
   if (!hasVoiceToken(req)) throw new HttpError(401, "SMS gateway is not authorised.");
@@ -1438,7 +1457,8 @@ route("POST", "/api/sms/inbound", async ({ req, body }) => {
     out = await smsBooking.handleSms({ from, text, messageId }, {
       understand: t => placeRag.understand({ text: t }, { limit: 5 }, { db: placeDb }),
       book: b => createPhoneBooking({ ...b, callerVerified: true, payment: "Cash" }, { receipt: false }),
-      cancel: phone => cancelPhoneRide(phone)
+      cancel: phone => cancelPhoneRide(phone),
+      status: phone => phoneRideStatus(phone)
     });
   }
   let smsSent = false;

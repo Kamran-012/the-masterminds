@@ -10,7 +10,8 @@ and GoRide books, asks one question, or hands over to a person.
 | `Shiv Mandir bata airport` | `GoRide: Pickup kun thau ho? 1) … 2) … 3) …. Sahi thau ko naam rakhera pura feri pathaunus.` | Nothing booked; the closest places are listed. |
 | `mero sathi ko ghar bata college` | `GoRide: "…" thau bujhina. … Hamro team le pani phone garna sakchha.` | Logged as a hand-over (`[sms-booking] hand over to a person`). |
 | `0` | `GoRide: Ride R-… radda bhayo. …` | Cancels this number's phone ride while it is still searching for a driver. |
-| `help`, `?`, `namaste` | How to write a request. | — |
+| `STATUS` | `GoRide: Ride R-… status: accepted. Driver: Bikash, 98XXXXXXXX. Plate: KO 1 PA 1234.` | Shows the state, driver name, phone and plate for this number's active ride. While searching it says `Driver khojdai chhaun.` Without an active ride it says `Aile kunai active ride chhaina.` |
+| `help`, `?`, `namaste` | How to write a request, and `STATUS` for ride status. | — |
 
 Bike, auto (tempo, rickshaw) or car can be written anywhere in the message; Bike is the default. Payment is cash.
 
@@ -59,7 +60,7 @@ Content-Type: application/json
 { "ok": true, "action": "book", "reason": null, "reply": "GoRide: …", "rideId": "R-…", "smsSent": true }
 ```
 
-`action` is `book`, `ask`, `handoff`, `cancel` or `help`.
+`action` is `book`, `ask`, `handoff`, `cancel`, `status` or `help`.
 
 ## Demo without a gateway
 

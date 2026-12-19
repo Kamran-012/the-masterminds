@@ -69,7 +69,10 @@ test("an unclear place lists choices; an unknown one hands over", async () => {
 test("0 cancels, help explains, and booking errors become plain replies", async () => {
   const { deps } = fakes();
   assert.match((await smsBooking.handleSms({ from: "9800000000", text: "0", messageId: "m8" }, deps)).reply, /R-TEST1 radda bhayo/);
-  assert.equal((await smsBooking.handleSms({ from: "9800000000", text: "help", messageId: "m9" }, deps)).reply, smsBooking.HELP_TEXT);
+  const help = await smsBooking.handleSms({ from: "9800000000", text: "help", messageId: "m9" }, deps);
+  assert.equal(help.reply, smsBooking.HELP_TEXT);
+  assert.match(help.reply, /STATUS/);
+  assert.ok(help.reply.length <= 300);
   const busy = await smsBooking.handleSms({ from: "9800000000", text: "Traffic Chowk bata Koshi Hospital", messageId: "m10" },
     { ...deps, book: async () => { throw Object.assign(new Error("busy"), { status: 409 }); } });
   assert.match(busy.reply, /arko ride chaliraheko/);
@@ -80,6 +83,32 @@ test("vehicle words are found in English, Nepali and Devanagari", () => {
   assert.equal(smsBooking.parseVehicle("tempo ma Rani jane").vehicle, "Auto / E-rickshaw");
   assert.equal(smsBooking.parseVehicle("बाइक चाहियो").vehicle, "Bike");
   assert.equal(smsBooking.parseVehicle("Traffic Chowk bata airport car").text, "Traffic Chowk bata airport");
+});
+
+test("STATUS replies with the ride state, driver name, phone and plate; no ride says so", async () => {
+  const calls = [];
+  const deps = {
+    ...fakes().deps,
+    status: async phone => {
+      calls.push(phone);
+      if (phone === "9800000000") {
+        return { rideId: "R-900", status: "accepted", driverName: "Bikash", driverPhone: "9811111111", plate: "KO 1 PA 1234" };
+      }
+      return phone === "9800000001" ? { rideId: "R-901", status: "searching" } : null;
+    }
+  };
+  const active = await smsBooking.handleSms({ from: "9800000000", text: "status", messageId: "s1" }, deps);
+  assert.equal(active.action, "status");
+  assert.equal(active.rideId, "R-900");
+  assert.match(active.reply, /Ride R-900 status: accepted\. Driver: Bikash, 9811111111\. Plate: KO 1 PA 1234\./);
+  assert.ok(active.reply.length <= 300);
+  const searching = await smsBooking.handleSms({ from: "9800000001", text: "STATUS", messageId: "s2" }, deps);
+  assert.match(searching.reply, /Ride R-901 status: searching\. Driver khojdai chhaun\./);
+  const none = await smsBooking.handleSms({ from: "9800000002", text: "Status", messageId: "s3" }, deps);
+  assert.equal(none.action, "status");
+  assert.equal(none.rideId, null);
+  assert.match(none.reply, /kunai active ride chhaina/);
+  assert.deepEqual(calls, ["9800000000", "9800000001", "9800000002"]);
 });
 
 /* ------------------------------- the routes ------------------------------- */
@@ -310,6 +339,37 @@ test("dispatch sends an offer SMS to a driver in SMS mode", async t => {
   const driverQuery = clientQueries.find(q => q.sql.includes("from driver_locations l"));
   assert.match(driverQuery.sql, /coalesce\(s\.sms_mode, false\)/);
   assert.match(driverQuery.sql, /interval '30 minutes'/);
+});
+
+test("inbound SMS STATUS returns the active ride with driver name, phone, plate and state", async t => {
+  const { inbound, sent, queries } = await smsServer(t, sql => {
+    if (sql.includes("from rides r") && sql.includes("left join driver_applications a")) {
+      return { rowCount: 1, rows: [{ id: "R-900", status: "accepted", driver_phone: DRIVER_PHONE, driver_name: "Bikash", vehicle_number: "KO 1 PA 1234" }] };
+    }
+    return null;
+  });
+  const res = await inbound({ from: RIDER_PHONE, text: "STATUS", messageId: "m-status" });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.action, "status");
+  assert.equal(body.rideId, "R-900");
+  assert.match(body.reply, /Ride R-900 status: accepted\. Driver: Bikash, 9811111111\. Plate: KO 1 PA 1234\./);
+  const reply = sent.find(m => m.to === RIDER_PHONE);
+  assert.ok(reply, "rider receives the status reply");
+  assert.equal(reply.idempotencyKey, "sms-reply:m-status");
+  const query = queries.find(q => q.sql.includes("left join driver_applications a"));
+  assert.deepEqual(query.params, [RIDER_PHONE]);
+  assert.match(query.sql, /status in \('searching','accepted','arrived','in_progress'\)/);
+});
+
+test("inbound SMS STATUS with no active ride says so", async t => {
+  const { inbound } = await smsServer(t, () => ({ rowCount: 0, rows: [] }));
+  const res = await inbound({ from: RIDER_PHONE, text: "STATUS", messageId: "m-status-none" });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.action, "status");
+  assert.equal(body.rideId, null);
+  assert.match(body.reply, /kunai active ride chhaina/);
 });
 
 /* ---------------------------- SMS-only driver mode ---------------------------- */
