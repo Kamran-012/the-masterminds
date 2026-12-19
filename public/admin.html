@@ -66,17 +66,14 @@
     <form id="adminLoginForm" class="admin-login-card">
       <span class="brand"><img class="brand-wordmark" src="/brand/goride-wordmark.svg" alt="GoRiDE" width="122" height="30"></span>
       <h1>GoRide Admin Portal</h1>
-      <p>Staff only. You need your email, password and the 6-digit code from your authenticator app.</p>
+      <p>Staff only. Sign in with your verified staff email and password.</p>
       <label for="adminEmail">Email</label>
       <input id="adminEmail" name="email" type="email" autocomplete="username" required>
       <label for="adminPassword">Password</label>
       <input id="adminPassword" name="password" type="password" autocomplete="current-password" maxlength="200" required>
-      <label for="adminCode">6-digit code from your authenticator app</label>
-      <input id="adminCode" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
       <label for="adminPhone">Your phone number <small>(only needed the first time)</small></label>
       <input id="adminPhone" name="phone" type="tel" autocomplete="tel" maxlength="30">
       <button id="adminLoginSubmit" class="primary-btn btn-lg" type="submit">Sign in</button>
-      <p class="admin-login-hint">The code changes every 30 seconds. If it is refused, use the newest one and check that your phone sets its time automatically.</p>
       <div id="adminLoginMessage" role="status" aria-live="polite"></div>
     </form>
   </section>
@@ -266,7 +263,6 @@
           method: "POST", credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            code: document.getElementById("adminCode").value.trim(),
             phone: document.getElementById("adminPhone").value.trim()
           })
         });

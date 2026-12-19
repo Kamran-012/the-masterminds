@@ -1,12 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { Secret, TOTP } = require("otpauth");
-const { allowedIdentity, verifyFactor, authorized, adminCookie } = require("../lib/admin-access");
+const { allowedIdentity, login, authorized, adminCookie } = require("../lib/admin-access");
 
-const secret = new Secret({ size: 20 });
 const env = {
-  GORIDE_ADMIN_AUTH_USER_IDS: "a,b",
-  GORIDE_ADMIN_TOTP_SECRETS: JSON.stringify({ a: secret.base32 })
+  GORIDE_ADMIN_AUTH_USER_IDS: "a,b"
 };
 const session = { user: { id: "a", emailVerified: true }, session: {
   id: "session-a", userId: "a", expiresAt: new Date(Date.now() + 60000).toISOString()
@@ -27,19 +24,53 @@ test("production cookies require HTTPS, are HttpOnly and expire on logout", () =
   assert.match(adminCookie(null, env), /^goride_admin_session=;.*Max-Age=0; Secure/);
 });
 
-test("MFA accepts the correct time step and fails closed for wrong or absent configuration", () => {
-  const timestamp = 1800000000000;
-  const code = new TOTP({ secret }).generate({ timestamp });
-  assert.equal(verifyFactor("a", code, env, timestamp), timestamp / 30000);
-  assert.equal(verifyFactor("a", code, env, timestamp + 120000), null);
-  assert.equal(verifyFactor("b", code, env, timestamp), null);
-  assert.equal(verifyFactor("a", "wrong", env, timestamp), null);
-  assert.equal(verifyFactor("a", code, {}, timestamp), null);
+function fakeLogin(attempts = 1) {
+  const grants = [];
+  const db = { query: async () => ({ rows: [{ attempts }] }) };
+  const linking = {
+    async linkAdmin({ authUser, onLinked }) {
+      const user = { id: "user-" + authUser.id, name: "Staff", phone: "9800000000", role: "admin" };
+      await onLinked({ query: async (sql, params) => { if (/insert into admin_grants/.test(sql)) grants.push(params); return { rowCount: 1 }; } }, user);
+      return { user };
+    }
+  };
+  return { db, linking, grants };
+}
+
+async function withStaff(ids, fn) {
+  const before = process.env.GORIDE_ADMIN_AUTH_USER_IDS;
+  process.env.GORIDE_ADMIN_AUTH_USER_IDS = ids;
+  try { return await fn(); } finally {
+    if (before === undefined) delete process.env.GORIDE_ADMIN_AUTH_USER_IDS; else process.env.GORIDE_ADMIN_AUTH_USER_IDS = before;
+  }
+}
+
+test("staff on the list sign in with a verified email and password, no authenticator code", async () => {
+  await withStaff("a", async () => {
+    const { db, linking, grants } = fakeLogin();
+    const result = await login(db, linking, session, {});
+    assert.equal(result.user.role, "admin");
+    assert.match(result.cookie, /^goride_admin_session=[A-Za-z0-9_-]{43};/);
+    assert.equal(grants.length, 1, "an admin session grant is stored");
+  });
 });
 
-test("staff accounts cannot share an authenticator key", () => {
-  const shared = { ...env, GORIDE_ADMIN_TOTP_SECRETS: JSON.stringify({ a: secret.base32, b: secret.base32 }) };
-  assert.equal(verifyFactor("a", new TOTP({ secret }).generate(), shared), null);
+test("admin sign-in still refuses accounts that are not on the staff list or not verified", async () => {
+  await withStaff("b", async () => {
+    await assert.rejects(login(fakeLogin().db, fakeLogin().linking, session, {}), { status: 403 });
+  });
+  await withStaff("a", async () => {
+    const unverified = { ...session, user: { id: "a", emailVerified: false } };
+    await assert.rejects(login(fakeLogin().db, fakeLogin().linking, unverified, {}), { status: 403 });
+    await assert.rejects(login(fakeLogin().db, fakeLogin().linking, null, {}), { status: 401 });
+  });
+});
+
+test("repeated admin sign-ins are rate limited", async () => {
+  await withStaff("a", async () => {
+    const { db, linking } = fakeLogin(9);
+    await assert.rejects(login(db, linking, session, {}), { status: 429 });
+  });
 });
 
 test("a role alone or a cookie alone cannot authorize an administrator", async () => {

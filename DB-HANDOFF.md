@@ -24,7 +24,7 @@ Recommended/optional:
 - `APP_PORT=3000`.
 - `HOST=0.0.0.0` for local-network testing.
 - `PG_POOL_MAX=5`.
-- `GORIDE_ADMIN_AUTH_USER_IDS`: verified staff IDs. Configure per-person `GORIDE_ADMIN_TOTP_SECRETS` and the public `GORIDE_PUBLIC_ORIGIN` as documented in README.md.
+- `GORIDE_ADMIN_AUTH_USER_IDS`: verified staff IDs who may sign in to /admin with email and password. Configure the public `GORIDE_PUBLIC_ORIGIN` as documented in README.md.
 - `SEED_ADMIN=false` by default. Set to true only for a controlled initial admin setup, together with `ADMIN_NAME`, `ADMIN_PHONE` and a strong `ADMIN_PASSWORD` of at least 12 characters.
 - `NEON_REALTIME_URL` and `NEON_REALTIME_SECRET` are optional server-side Realtime demo configuration. Never expose the secret in browser code.
 - `GORIDE_OTP_SECRET` is required for phone-OTP account linking; keep it server-side and separate from the Neon Auth cookie secret.

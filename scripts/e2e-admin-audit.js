@@ -18,7 +18,6 @@ const { spawn } = require("child_process");
 const { Client } = require("pg");
 
 const assert = require("node:assert/strict");
-const { Secret, TOTP } = require("otpauth");
 const COOKIE_SECRET = crypto.randomBytes(32).toString("hex");
 const ADMIN_NAME = "Local E2E Admin";
 
@@ -108,8 +107,6 @@ async function main() {
   const databaseUrl = assertLoopback(process.env.DATABASE_URL, "DATABASE_URL");
   const authUserId = crypto.randomUUID();
   const otherId = crypto.randomUUID();
-  const first = new TOTP({ secret: new Secret({ size: 20 }) });
-  const second = new TOTP({ secret: new Secret({ size: 20 }) });
 
   // Loopback email provider. No customer receives a message.
   const returningId = crypto.randomUUID();
@@ -155,10 +152,7 @@ async function main() {
         NEON_AUTH_COOKIE_SECRET: COOKIE_SECRET,
         GORIDE_PUBLIC_ORIGIN: "http://127.0.0.1:" + port,
         GORIDE_TRUSTED_PROXIES: "",
-        GORIDE_ADMIN_AUTH_USER_IDS: allowed.join(","),
-        GORIDE_ADMIN_TOTP_SECRETS: JSON.stringify({
-          [authUserId]: first.secret.base32, [otherId]: second.secret.base32
-        })
+        GORIDE_ADMIN_AUTH_USER_IDS: allowed.join(",")
       },
       stdio: ["ignore", "pipe", "pipe"]
     });
@@ -206,12 +200,14 @@ async function main() {
     assert.equal((await post(port, loginPath, identityCookie, {}, "https://other.test")).status, 403);
     assert.equal((await post(port, loginPath, null)).status, 401);
     assert.equal((await post(port, loginPath, outsider)).status, 403);
-    assert.equal((await post(port, loginPath, identityCookie)).status, 403);
+    // First sign-in links the staff profile, so it needs a contact phone.
+    assert.equal((await post(port, loginPath, identityCookie)).status, 400);
     assert.equal((await post(port, "/api/auth/link/admin", identityCookie)).status, 401);
     assert.equal((await post(port, "/api/auth/profile", identityCookie, { accountType: "passenger", phone: "9841212345" })).status, 403);
-    const payload = { code: first.generate(), phone: "9841212345" };
+    const payload = { phone: "9841212345" };
     const adminCookie = grant(identityCookie, await post(port, loginPath, identityCookie, payload));
-    assert.equal((await post(peer, loginPath, identityCookie, payload)).status, 403);
+    // Staff off the list still cannot sign in, even with no code to check.
+    assert.equal((await post(peer, loginPath, outsider, payload)).status, 403);
     assert.equal((await session(peer, adminCookie)).role, "admin");
     assert.equal(await session(peer, identityCookie), null);
     assert.equal(await session(removed, adminCookie), null);
@@ -223,7 +219,7 @@ async function main() {
     assert.equal((await request(peer, "/api/admin/overview", { cookie: adminCookie })).status, 200);
     const link = await post(port, "/api/auth/link/admin", adminCookie);
     assert.equal(link.status, 200, link.text);
-    console.log("Origin, verified session, MFA replay, allowlist removal and admin overview passed.");
+    console.log("Origin, verified session, allowlist removal and admin overview passed.");
 
     const applicationId = "E2E-AUDIT-" + Date.now();
     const seedClient = new Client({ connectionString: databaseUrl });
@@ -279,7 +275,7 @@ async function main() {
 
     const otherCookie = await mintSessionCookie(otherId);
     const staff = grant(otherCookie, await post(peer, loginPath, otherCookie, {
-      code: second.generate(), phone: "9841212346"
+      phone: "9841212346"
     }));
     assert.equal((await session(port, staff)).phone, "9841212346");
     assert.equal((await post(port, "/api/admin/logout", grantOnly)).status, 200);
