@@ -49,7 +49,9 @@ async function main() {
     "027_any_verified_account_can_book",
     "028_user_profile_photo",
     "029_security_controls",
-    "030_trip_options"
+    "030_trip_options",
+    "031_phone_bookings",
+    "032_voice_phone_verification"
   ];
   const expectedIndexes = [
     "admin_grants_expiry",
@@ -73,7 +75,10 @@ async function main() {
     "safety_events_ride_idx",
     "safety_events_open_idx",
     "fraud_signals_subject_idx",
-    "fraud_signals_level_idx"
+    "fraud_signals_level_idx",
+    "rides_voice_call_id_unique",
+    "rides_phone_bookings_recent",
+    "voice_phone_verifications_phone_recent"
   ];
   const indexResult = await db.query(
     "select indexname from pg_indexes where schemaname = 'public' and indexname = any($1::text[])",
