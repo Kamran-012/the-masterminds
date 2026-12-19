@@ -6,7 +6,7 @@
 - Phone-origin rides are stored with `booking_source = 'phone'`; existing app rides remain `app`.
 - A phone-booked ride uses the existing fare quote, PostgreSQL ride table, and driver dispatch flow.
 - Only the assigned driver sees the phone-booking passenger's phone number. Drivers never see it while the ride is only an offer, and app-booked passengers' numbers remain hidden.
-- When a driver accepts a phone booking, GoRide sends the passenger an SMS confirmation using the existing SMS adapter.
+- When the booking is created, GoRide sends an SMS receipt. When a driver accepts, GoRide sends a second SMS confirmation with the driver name and contact number.
 
 ## Environment
 
@@ -51,7 +51,7 @@ Required fields:
 - `pickup` and `destination`: names that resolve through GoRide's existing place index.
 - `vehicle`: `Bike`, `Car`, or `Auto / E-rickshaw`.
 
-The endpoint rejects unknown stops rather than inventing coordinates. The voice agent should ask the caller to repeat or choose a clearer nearby landmark when a stop cannot be resolved. The API response includes the ride ID and fare; the voice agent can read the summary back to the caller.
+The endpoint rejects unknown stops rather than inventing coordinates. The voice agent should ask the caller to repeat or choose a clearer nearby landmark when a stop cannot be resolved. The API response includes the ride ID and fare; the voice agent can read the summary back to the caller. SMS receipt is sent immediately when configured, and the driver-confirmation SMS is sent after acceptance.
 
 ## Telephony deployment
 
