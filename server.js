@@ -1152,7 +1152,18 @@ route("POST", "/api/voice/bookings", async ({ req, body }) => {
       throw error;
     }
   });
-  if (!ride.duplicate) await tryDispatch(ride.id);
+  if (!ride.duplicate) {
+    await tryDispatch(ride.id);
+    try {
+      await sms.sendSms({
+        to: callerPhone,
+        text: "GoRide: We received your phone booking request. Ride ID: " + ride.id + ". Fare: NPR " + Number(ride.fare) + ". We are finding an available driver.",
+        idempotencyKey: "phone-ride-received:" + ride.id
+      });
+    } catch (error) {
+      console.warn("[phone-booking] received SMS not sent:", error.code || "SMS_ERROR");
+    }
+  }
   return {
     ok: true, duplicate: Boolean(ride.duplicate), rideId: ride.id,
     pickup: ride.pickup, destination: ride.destination, vehicle: ride.vehicle,
