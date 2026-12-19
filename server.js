@@ -1308,7 +1308,7 @@ route("POST", "/api/voice/voipbin/otp/booking", async ({ body }) => {
   }
   const fields = validPhoneBookingFields(body);
   const code = String(body.otp || "").trim();
-  if (!/^\\d{6}$/.test(code)) throw new HttpError(400, "Enter the six-digit verification code.");
+  if (!/^\d{6}$/.test(code)) throw new HttpError(400, "Enter the six-digit verification code.");
 
   const existing = await db.query(
     "select id, status, fare from rides where voice_call_id = $1",
