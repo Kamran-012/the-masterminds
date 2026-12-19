@@ -49,6 +49,7 @@
         <label id="phoneBox" hidden>Caller's number (from the phone screen)
           <input id="callerPhone" inputmode="numeric" maxlength="16" placeholder="98XXXXXXXX" autocomplete="off">
         </label>
+        <label class="cd-check" id="autoBox" hidden><input type="checkbox" id="autoAnswer"> Answer by itself (the phone answers calls on speaker)</label>
         <label class="cd-check"><input type="checkbox" id="speakOut" checked> Speak replies out loud</label>
       </div>
 
@@ -75,13 +76,14 @@
       <h2>How a real call works</h2>
       <ol>
         <li>A rider calls the GoRide number on the team's Android phone from any phone, with no internet.</li>
-        <li>The team member answers, turns on the speaker and sets the phone next to this page in <b>Live call desk</b> mode.</li>
+        <li>The team member answers, turns on the speaker and sets the phone next to this page in <b>Live call desk</b> mode. With <b>Answer by itself</b>, nobody has to: the phone answers on speaker by itself, GoRide hears the caller, asks for their number, and waits for the next call afterwards.</li>
         <li>With <b>Gemini Live</b>, Gemini talks with the rider in Nepali, Maithili or English and uses GoRide's place AI to find the places and the fare. <b>Step by step</b> does the same with GoRide's own questions, and is used automatically when Gemini isn't available.</li>
         <li>When the rider says <b>हो</b> or <b>yes</b>, the ride is booked and dispatched. If GoRide isn't sure twice, or the rider asks for a person, the team member takes over.</li>
       </ol>
       <p class="cd-small">Live call desk needs an admin sign-in. Practice needs nothing and books nothing.</p>
     </aside>
   </main>
+  <script src="/caller-number.js" defer></script>
   <script src="/call-desk.js" defer></script>
 </body>
 </html>

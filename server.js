@@ -41,6 +41,9 @@ const voiceAgent = require("./lib/voice-agent");
 const callAgent = require("./lib/call-agent");
 const callStt = require("./lib/call-stt");
 const callLive = require("./lib/call-live");
+const phoneLine = require("./lib/phone-line");
+const bookingAlerts = require("./lib/booking-alerts");
+const callRecording = require("./lib/call-recording");
 const geminiModels = require("./lib/gemini-models");
 
 const PORT = Number(process.env.APP_PORT || process.env.PORT || 3000);
@@ -945,7 +948,8 @@ async function dispatchNextOffer(rideId, refill = false) {
       }
       await client.query("commit");
       return inserted.rowCount
-        ? { offered: true, batchSize: inserted.rowCount, searchedRadiusKm: band.radiusKm, expiresAt: inserted.rows[0].expires_at }
+        ? { offered: true, batchSize: inserted.rowCount, searchedRadiusKm: band.radiusKm, expiresAt: inserted.rows[0].expires_at,
+            drivers: inserted.rows.map(row => row.driver_phone) }
         : { offered: false, reason: "candidates_already_contacted" };
     } catch (error) {
       await client.query("rollback");
@@ -991,9 +995,10 @@ route("PATCH", "/api/profile", async ({ user, body }) => {
 // booking to the rider. The next state poll can safely retry under the ride lock.
 async function tryDispatch(id, refill = false) {
   try {
-    await dispatchNextOffer(id, refill);
+    return await dispatchNextOffer(id, refill);
   } catch (error) {
     console.error("Ride dispatch deferred", id, error.code || error.name);
+    return null;
   }
 }
 
@@ -1208,7 +1213,12 @@ async function createPhoneBooking(body, { receipt = true } = {}) {
     }
   });
   if (!ride.duplicate) {
-    await tryDispatch(ride.id);
+    const dispatched = await tryDispatch(ride.id);
+    // Nobody at GoRide watched this booking happen, so tell the admin (and, if set, the offered drivers by SMS).
+    await bookingAlerts.alertPhoneBooking({
+      rideId: ride.id, pickup: ride.pickup, destination: ride.destination, vehicle: ride.vehicle, fare: Number(ride.fare),
+      payment, callerPhone, callerName, offeredDrivers: dispatched?.drivers || []
+    }, { env: process.env, sendSms: sms.sendSms });
     if (receipt) try {
       await sms.sendSms({
         to: callerPhone,
@@ -2303,6 +2313,112 @@ route("POST", "/api/voice/call-turn", async ({ req, body }) => {
   return { ok: true, ...rest, sessionToken: ["listen", "confirm"].includes(result.action) ? seal(state) : null };
 });
 
+/** POST /api/voice/phone/:provider: a real GoRide phone number. The phone company answers the call and posts each
+ * step here; GoRide replies with TwiML (speak, listen, keypad, hang up). See lib/phone-line.js and docs/PHONE_LINE.md. */
+async function handlePhoneLine(req, res, provider) {
+  const xmlReply = (status, type, body) => {
+    res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store" });
+    res.end(body);
+  };
+  try {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
+    const origin = clean(process.env.VOICE_PUBLIC_ORIGIN || process.env.GORIDE_PUBLIC_ORIGIN, 300).replace(/\/+$/, "");
+    if (!/^https:\/\/[^/]+$/.test(origin)) return sendJson(res, 503, { error: "Set VOICE_PUBLIC_ORIGIN to this site's https address." });
+    const rawBody = await readRawBody(req, 64 * 1024);
+    const params = Object.fromEntries(new URLSearchParams(rawBody));
+    const out = await phoneLine.handlePhoneWebhook({ provider, url: origin + req.url, headers: req.headers, params, rawBody, now: Date.now() }, {
+      env: process.env,
+      normalizePhone: sms.normalizeNepalPhone,
+      turn: async (transcript, state, lang) => callAgent.handleCallTurn({ transcript, state, lang }, callDeps(await placeDatabase())),
+      book: (agreed, caller) => bookCall(agreed, caller),
+      seal: state => voiceAgent.sealState(state),
+      open: token => voiceAgent.openState(token),
+      sendCode: (phone, code, callId) => sms.sendOtp({ to: phone, code, purpose: "GoRide phone booking verification",
+        idempotencyKey: "goride-phone-line-otp:" + callId + ":" + crypto.randomBytes(6).toString("hex") }),
+      codeLimited: phone => overLimit(db, "phone-line-otp:" + phone, 3, 600),
+      log: (event, detail) => console.warn("[phone-line]", event, JSON.stringify(detail))
+    });
+    return xmlReply(out.status, out.type, out.body);
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error("phone line failed:", err.message);
+    return sendJson(res, status, { error: status === 500 ? "Something went wrong on the server." : err.message });
+  }
+}
+
+/** POST /api/voice/recordings: one recorded call from the team phone. Bearer VOICE_RECORDING_UPLOAD_SECRET.
+ * Gemini turns it into text, the place AI finds the trip; booked when sure, otherwise the rider gets an SMS.
+ * The audio is never stored. 200 tells the phone to delete its copy; 429 and 503 tell it to try again later. */
+async function handleCallRecording(req, res) {
+  try {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
+    const expected = String(process.env.VOICE_RECORDING_UPLOAD_SECRET || "");
+    const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+    if (expected.length < 32 || supplied.length !== expected.length ||
+        !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) {
+      return sendJson(res, 401, { error: "Recording upload is not authorised." });
+    }
+    const raw = await readRawBuffer(req, callRecording.MAX_UPLOAD_BYTES + 64 * 1024);
+    let upload;
+    try {
+      upload = callRecording.readUpload({ contentType: req.headers["content-type"], body: raw, query: new URL(req.url, "http://localhost").searchParams });
+    } catch (error) {
+      return sendJson(res, error.status || 400, { error: error.message });
+    }
+    const out = await callRecording.handleRecording(upload, {
+      normalizePhone: sms.normalizeNepalPhone,
+      transcribe: clip => callStt.transcribe(clip),
+      firstTurn: async (transcript, lang) => callAgent.handleCallTurn({ transcript, state: null, lang }, callDeps(await placeDatabase())),
+      book: (agreed, caller) => bookCall(agreed, caller),
+      sendSms: message => sms.sendSms(message),
+      alertAdmin: text => bookingAlerts.alertAdmin({ text, key: "rec:" + upload.id,
+        maskedText: text.replace(/\b9\d{9}\b/g, phone => bookingAlerts.maskPhone(phone)) }, { env: process.env, sendSms: sms.sendSms }),
+      log: (event, detail) => console.warn("[call-recording]", event, JSON.stringify(detail))
+    });
+    return sendJson(res, out.status, out.body);
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error("call recording failed:", err.message);
+    return sendJson(res, status, { error: status === 500 ? "Something went wrong on the server." : err.message });
+  }
+}
+
+function readRawBuffer(req, max) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", chunk => {
+      size += chunk.length;
+      if (size > max) {
+        reject(new HttpError(413, "The recording is too large."));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+function readRawBody(req, max) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", chunk => {
+      size += chunk.length;
+      if (size > max) {
+        reject(new HttpError(413, "Request body is too large."));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
 /** POST /api/calls/preview: the call conversation for the demo page. Books nothing, needs no sign-in. */
 async function handleCallPreview(req, res) {
   try {
@@ -2997,6 +3113,10 @@ async function ensureDb() {
 
 // Called server-to-server by a telephony provider (no Origin header, no user session). Each checks its own secret.
 const PHONE_PROVIDER_ROUTES = ["/api/voice/turn", "/api/voice/call-turn", "/api/voice/voipbin/otp/start", "/api/voice/voipbin/otp/booking"];
+// A phone company's TwiML webhooks for a real GoRide number where the AI answers (lib/phone-line.js).
+const PHONE_LINE_PATH = /^\/api\/voice\/phone\/(twilio|telnyx)$/;
+// The team phone uploads recorded calls here (lib/call-recording.js), with its own bearer secret.
+const RECORDING_PATH = "/api/voice/recordings";
 
 const requestHandler = async (req, res) => {
   // Inject security headers on every response (JSON, static, errors).
@@ -3018,7 +3138,8 @@ const requestHandler = async (req, res) => {
   if (pathname === "/api/calls/transcribe") return handleCallTranscribe(req, res);
   if (pathname === "/api/calls/live/token") return handleLiveToken(req, res);
   if (pathname === "/api/calls/live/quote") return handleLiveQuote(req, res);
-  if (!["/api/voice/bookings", "/api/sms/inbound", ...PHONE_PROVIDER_ROUTES].includes(pathname) && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !isTrustedWrite(req)) {
+  if (!["/api/voice/bookings", "/api/sms/inbound", ...PHONE_PROVIDER_ROUTES].includes(pathname) && !PHONE_LINE_PATH.test(pathname) && pathname !== RECORDING_PATH &&
+      !["GET", "HEAD", "OPTIONS"].includes(req.method) && !isTrustedWrite(req)) {
     return sendJson(res, 403, { error: "Cross-site request rejected." });
   }
 
@@ -3034,6 +3155,9 @@ const requestHandler = async (req, res) => {
       process.env.DATABASE_URL ? error.code || "DB_UNAVAILABLE" : "DATABASE_URL is not set.");
     return sendJson(res, 503, { error: "Service temporarily unavailable." });
   }
+
+  if (PHONE_LINE_PATH.test(pathname)) return handlePhoneLine(req, res, PHONE_LINE_PATH.exec(pathname)[1]);
+  if (pathname === RECORDING_PATH) return handleCallRecording(req, res);
 
   // Neon Auth (email/password) is proxied as-is; see lib/neon-auth.js.
   try {

@@ -44,7 +44,33 @@ Ordinary phone calls on a Nepali SIM can't be read by an app, so the phone's spe
 Tips: use a quiet room, laptop volume high, phone speaker about 30 cm from the laptop. Chrome asks once for the
 microphone. **Practice** mode works with no sign-in and books nothing, so judges can try it on their own laptop.
 
-### 2. Later: a phone line that sends audio to a server (VoIPBin or Asterisk, already in the repo)
+**Answer by itself (nobody at the phone, still free).** Tick **Answer by itself** in Live call desk mode and press
+**Start answering calls**. The page then waits. Set the phone to answer calls by itself on speaker:
+
+- Xiaomi, Redmi, POCO: Phone app > ⋮ > Settings > Calling accounts > Auto-answer, choose **Always** and a 3 second delay.
+- Other Android phones: search Settings for "auto answer". Samsung's version works only with a headset or Bluetooth
+  device connected. Otherwise the free **Automate** app can do it: a flow of *Call incoming*, *Delay 1 s*, *Call answer*.
+- Make sure the call comes out of the speaker. If the phone answers into the earpiece, turn on speaker in the same app
+  or flow, and test it once.
+
+When the caller's "hello" comes through the speaker, GoRide greets them, asks for their 10-digit mobile number,
+reads it back digit by digit, and carries on as above. After the call it waits for the next one. **End call** stops it.
+If GoRide can't get the number twice, it says so and the yellow banner shows. Background talk can start a call by
+mistake, so keep the phone and laptop in a quiet corner.
+
+**Recorded calls (no laptop on the call, still free).** The phone answers and records the call by itself, and
+uploads the recording when the call ends; Gemini reads the trip, GoRide books it or SMSes the rider that the call
+wasn't clear. See `docs/CALL_RECORDING.md`.
+
+Trial accounts don't replace this for free: Twilio's and Telnyx's free trials only take calls from numbers you have
+verified yourself, and their numbers aren't Nepali, so judges couldn't call them from their own phones.
+
+### 2. Later: a real number where the AI picks up by itself (Twilio or Telnyx)
+
+See `docs/PHONE_LINE.md`: the phone company does speech recognition and posts each step to
+`/api/voice/phone/twilio` or `/api/voice/phone/telnyx`; GoRide answers with TwiML. No browser or person is needed.
+
+### 3. Later: a phone line that sends audio to a server (VoIPBin or Asterisk, already in the repo)
 
 When the team has a SIP line or a hosted PBX for the GoRide number (see `docs/VOIPBIN_INTEGRATION.md` and
 `telephony/asterisk/README.md`), the provider does the speech recognition and calls:
