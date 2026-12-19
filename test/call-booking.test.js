@@ -119,7 +119,8 @@ test("Gemini speech to text sends the recording inline and returns the transcrip
     }
   });
   assert.equal(out.transcript, "हमरा बरगाछी स नोबेल जाइब");
-  assert.match(sent.url, /models\/gemini-2\.5-flash:generateContent$/);
+  assert.match(sent.url, /models\/gemini-3\.6-flash:generateContent$/);
+  assert.deepEqual(sent.init.generationConfig.thinkingConfig, { thinkingLevel: "minimal" });
   assert.equal(sent.key, "k");
   assert.deepEqual(sent.init.contents[0].parts[1], { inline_data: { mime_type: "audio/webm", data: AUDIO } });
   assert.match(sent.init.contents[0].parts[0].text, /Maithili/);

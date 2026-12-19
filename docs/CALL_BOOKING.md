@@ -91,7 +91,7 @@ caller-ID or OTP check takes the place of the admin sign-in. That bridge isn't b
 ## Speech to text
 
 `POST /api/calls/transcribe` with `{ audio: <base64>, mimeType: "audio/webm", lang: "ne" | "mai" | "en" }` returns
-`{ transcript }` from Gemini (`GEMINI_API_KEY`; model `GEMINI_STT_MODEL`, default `gemini-2.5-flash`).
+`{ transcript }` from Gemini (`GEMINI_API_KEY`; model `GEMINI_STT_MODEL`, default `gemini-3.6-flash`).
 It's the better choice for Maithili, which browsers don't recognise. Without the key it answers 503, and when the
 free tier is busy it answers 429; both carry `fallback: "browser"`, and the call desk then uses Chrome's own speech
 recognition (Nepali `ne-NP`, English `en-IN`, Maithili through `hi-IN`). Recordings are capped at 1 MB and share the
