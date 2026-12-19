@@ -1,0 +1,263 @@
+{
+ "places": {
+  "osm3s": {
+   "timestamp_osm_base": "2026-12-01T00:00:00Z"
+  },
+  "elements": [
+   {
+    "type": "node",
+    "id": 101,
+    "lat": 26.45473,
+    "lon": 87.27481,
+    "tags": {
+     "name": "Traffic Chowk",
+     "name:ne": "ट्राफिक चोक",
+     "highway": "traffic_signals"
+    }
+   },
+   {
+    "type": "node",
+    "id": 102,
+    "lat": 26.41792,
+    "lon": 87.26741,
+    "tags": {
+     "name": "रानी मन्दिर",
+     "amenity": "place_of_worship",
+     "religion": "hindu"
+    }
+   },
+   {
+    "type": "way",
+    "id": 201,
+    "center": {
+     "lat": 26.41795,
+     "lon": 87.26745
+    },
+    "tags": {
+     "name": "Rani Mandir",
+     "building": "temple"
+    }
+   },
+   {
+    "type": "node",
+    "id": 103,
+    "lat": 26.4602,
+    "lon": 87.269,
+    "tags": {
+     "name": "Koshi Hospital",
+     "name:ne": "कोशी अस्पताल",
+     "amenity": "hospital",
+     "alt_name": "Koshi Zonal Hospital;Koshi Anchal Hospital"
+    }
+   },
+   {
+    "type": "way",
+    "id": 202,
+    "center": {
+     "lat": 26.456,
+     "lon": 87.274
+    },
+    "tags": {
+     "name": "Main Road",
+     "highway": "primary"
+    }
+   },
+   {
+    "type": "way",
+    "id": 203,
+    "center": {
+     "lat": 26.46,
+     "lon": 87.2745
+    },
+    "tags": {
+     "name": "Main Road",
+     "highway": "primary"
+    }
+   },
+   {
+    "type": "way",
+    "id": 204,
+    "center": {
+     "lat": 26.52,
+     "lon": 87.24
+    },
+    "tags": {
+     "name": "Main Road",
+     "highway": "residential"
+    }
+   },
+   {
+    "type": "node",
+    "id": 104,
+    "lat": 26.47,
+    "lon": 87.29,
+    "tags": {
+     "name": "Shree Janata Secondary School",
+     "amenity": "school"
+    }
+   },
+   {
+    "type": "node",
+    "id": 105,
+    "lat": 26.48,
+    "lon": 87.3,
+    "tags": {
+     "amenity": "school"
+    }
+   },
+   {
+    "type": "relation",
+    "id": 301,
+    "center": {
+     "lat": 26.46,
+     "lon": 87.28
+    },
+    "tags": {
+     "name": "Biratnagar",
+     "type": "boundary",
+     "boundary": "administrative",
+     "admin_level": "7"
+    }
+   },
+   {
+    "type": "node",
+    "id": 106,
+    "lat": 26.9,
+    "lon": 87.28,
+    "tags": {
+     "name": "Outside the box",
+     "shop": "general"
+    }
+   },
+   {
+    "type": "way",
+    "id": 205,
+    "center": {
+     "lat": 26.43,
+     "lon": 87.25
+    },
+    "tags": {
+     "name": "Jogbani Route",
+     "type": "route",
+     "route": "bus"
+    }
+   }
+  ]
+ },
+ "boundaries": {
+  "elements": [
+   {
+    "type": "relation",
+    "id": 401,
+    "tags": {
+     "name": "विराटनगर महानगरपालिका",
+     "name:en": "Biratnagar",
+     "boundary": "administrative",
+     "admin_level": "7"
+    },
+    "members": [
+     {
+      "type": "way",
+      "role": "outer",
+      "geometry": [
+       {
+        "lat": 26.4,
+        "lon": 87.22
+       },
+       {
+        "lat": 26.4,
+        "lon": 87.33
+       },
+       {
+        "lat": 26.5,
+        "lon": 87.33
+       },
+       {
+        "lat": 26.5,
+        "lon": 87.22
+       },
+       {
+        "lat": 26.4,
+        "lon": 87.22
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "relation",
+    "id": 402,
+    "tags": {
+     "name": "Biratnagar-03",
+     "boundary": "administrative",
+     "admin_level": "9"
+    },
+    "members": [
+     {
+      "type": "way",
+      "role": "outer",
+      "geometry": [
+       {
+        "lat": 26.4,
+        "lon": 87.22
+       },
+       {
+        "lat": 26.4,
+        "lon": 87.33
+       },
+       {
+        "lat": 26.44,
+        "lon": 87.33
+       },
+       {
+        "lat": 26.44,
+        "lon": 87.22
+       },
+       {
+        "lat": 26.4,
+        "lon": 87.22
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "relation",
+    "id": 403,
+    "tags": {
+     "name": "वडा नं. ८",
+     "boundary": "administrative",
+     "admin_level": "9"
+    },
+    "members": [
+     {
+      "type": "way",
+      "role": "outer",
+      "geometry": [
+       {
+        "lat": 26.44,
+        "lon": 87.22
+       },
+       {
+        "lat": 26.44,
+        "lon": 87.33
+       },
+       {
+        "lat": 26.5,
+        "lon": 87.33
+       },
+       {
+        "lat": 26.5,
+        "lon": 87.22
+       },
+       {
+        "lat": 26.44,
+        "lon": 87.22
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}
