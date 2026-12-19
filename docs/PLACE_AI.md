@@ -13,13 +13,13 @@ the call system. This endpoint only reports what it understood and how sure it i
     plus pickup points learned from finished trips) and falls back to an
     in-memory index when the database is unavailable.
   - When `GEMINI_API_KEY` is missing, the model fails, the model times out
-    (4 s) or `"llm": false` is sent, the rules scorer chooses instead. The answer
+    (6 s, `PLACE_LLM_TIMEOUT_MS`) or `"llm": false` is sent, the rules scorer chooses instead. The answer
     has the same shape either way, and `method` says which one decided.
 - **Always answers.** Without the database and without the model, it still
   answers from memory in about 1–5 ms. If the database is not ready within
   1.5 s (cold start, Neon down), that request answers from memory
   (`"retrieval": "memory"`). With Postgres and no model, a warm request takes
-  about 10–25 ms; the model adds its own time (`llm.ms`, at most 4 s).
+  about 10–25 ms; the model adds its own time (`llm.ms`, at most 6 s; `gemini-3.5-flash-lite` by default, `GEMINI_PLACE_MODEL` to change it).
 - **Knowledge.** Named OpenStreetMap features in and around Biratnagar from
   `geo/biratnagar-places.json`, plus hand-made local aliases in
   `lib/biratnagar-landmarks.js`. See [Current data](#current-data) for what is
@@ -92,7 +92,7 @@ not know.
   "fieldHint": "pickup",          // only in single mode, when the caller said "...ma chhu" / "pickup" etc.
   "method": "llm",               // who chose the final answer: "llm" or "rules"
   "retrieval": "postgres",       // where the candidates came from: "postgres" or "memory"
-  "llm": { "used": true, "model": "gemini-3.6-flash", "ms": 820, "error": null },
+  "llm": { "used": true, "model": "gemini-3.5-flash-lite", "ms": 820, "error": null },
                                  // error: null | "no_key" | "disabled" | "timeout" | "unreachable"
                                  //        | "http_<status>" | "bad_answer" | "no_candidates"
   "attribution": "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)",
