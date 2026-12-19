@@ -33,6 +33,10 @@ const localOcr = require("./lib/local-ocr");
 const profile = require("./lib/profile");
 const sms = require("./lib/sms");
 const voiceAgent = require("./lib/voice-agent");
+const callAgent = require("./lib/call-agent");
+const callStt = require("./lib/call-stt");
+const callLive = require("./lib/call-live");
+const geminiModels = require("./lib/gemini-models");
 
 const PORT = Number(process.env.APP_PORT || process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -57,6 +61,7 @@ const QR_IMAGE_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/i;
 // browser requests, so they carry no Origin/Referer and no sign-in cookie.
 const VOICE_WEBHOOK_ROUTES = new Set([
   "/api/voice/turn",
+  "/api/voice/call-turn",
   "/api/voice/bookings",
   "/api/voice/voipbin/otp/start",
   "/api/voice/voipbin/otp/booking",
@@ -666,7 +671,7 @@ route("POST", "/api/driver-insights", async ({ user, req, body }) => {
   const prompt = "You are a cautious ride-demand assistant for a driver in Biratnagar, Nepal. Analyze only these aggregate area counts and give concise, practical positioning suggestions. Do not guarantee income, infer personal traits, or encourage unsafe driving. Clearly state that counts are estimates. Data: " + JSON.stringify(zones);
   let response;
   try {
-    response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
+    response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + geminiModels.textModel() + ":generateContent", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -2234,6 +2239,208 @@ async function placeDatabase() {
   }
 }
 
+/* ------------------------------ Call booking ------------------------------ */
+// A rider phones GoRide and speaks in Nepali, Maithili or English; speech recognition turns each turn into
+// text and lib/call-agent.js runs the conversation. See docs/CALL_BOOKING.md.
+
+function callDeps(placeDb, llm) {
+  return {
+    understand: t => placeRag.understand({ text: t }, { limit: 5, llm }, { db: placeDb }),
+    quote: (vehicle, from, to) => pricing.quote(vehicle, { lat: from.lat, lng: from.lng }, { lat: to.lat, lng: to.lng })
+  };
+}
+
+/** Book what the caller agreed to, and turn the result into GoRide's last words on the call. */
+async function bookCall(out, { callId, callerPhone }) {
+  try {
+    const ride = await createPhoneBooking({
+      callId: "call:" + callId, callerPhone, callerName: "Phone caller", callerVerified: true,
+      pickup: out.booking.pickup, destination: out.booking.destination, pickupPhrase: out.booking.pickupPhrase,
+      vehicle: out.booking.vehicle, payment: "Cash"
+    });
+    return { ...out, action: "booked", rideId: ride.rideId, fare: ride.fare, say: callAgent.bookedSay(out.state, ride) };
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 409) {
+      console.warn("[call-booking] hand over to a person: active_ride");
+      return { ...out, action: "handoff", reason: "active_ride", booking: undefined, say: callAgent.activeRideSay(out.state) };
+    }
+    if (error instanceof HttpError && error.status === 422) {
+      console.warn("[call-booking] hand over to a person: not_bookable");
+      return { ...out, action: "handoff", reason: "not_bookable", booking: undefined, say: callAgent.handoffSay(out.state) };
+    }
+    throw error;
+  }
+}
+
+/** POST /api/admin/calls/turn: the call desk page (an admin beside the GoRide phone) sends one caller turn.
+ * The admin types the caller ID shown on the phone; the ride is booked only after the caller says yes. */
+route("POST", "/api/admin/calls/turn", async ({ body, user }) => {
+  if (user.role !== "admin") throw new HttpError(403, "Only an admin can run the call desk.");
+  let callerPhone;
+  try { callerPhone = sms.normalizeNepalPhone(body.callerPhone); } catch { throw new HttpError(400, "Enter the caller's 10-digit Nepali mobile number."); }
+  const callId = clean(body.callId, 100).replace(/[^\w:.-]/g, "");
+  if (!callId) throw new HttpError(400, "A unique call ID is required.");
+  const out = await callAgent.handleCallTurn({ transcript: clean(body.transcript, 400), state: body.state || null, lang: clean(body.lang, 5) },
+    callDeps(await placeDatabase()));
+  if (out.action === "handoff") console.warn("[call-booking] hand over to a person:", out.reason || "unknown");
+  if (out.action !== "book") return { ok: true, ...out };
+  return { ok: true, ...(await bookCall(out, { callId, callerPhone })) };
+});
+
+/** POST /api/voice/call-turn: the same conversation for a telephony provider (VoIPBin, Asterisk) that does its
+ * own speech recognition. Bearer VOICE_BOOKING_WEBHOOK_SECRET; the state travels sealed in sessionToken.
+ * The provider sets callerVerified only after it has checked the caller's number (for example by OTP). */
+route("POST", "/api/voice/call-turn", async ({ req, body }) => {
+  if (!hasVoiceToken(req)) throw new HttpError(401, "Voice assistant is not authorised.");
+  let callerPhone;
+  try { callerPhone = sms.normalizeNepalPhone(body.callerPhone); } catch { throw new HttpError(400, "A valid Nepali caller number is required."); }
+  const callId = clean(body.callId, 100).replace(/[^\w:.-]/g, "");
+  if (!callId) throw new HttpError(400, "A unique call ID is required.");
+  let sealed = null;
+  try { sealed = body.sessionToken ? voiceAgent.openState(body.sessionToken) : null; } catch { throw new HttpError(400, "Call session expired. Start the call again."); }
+  if (sealed && (sealed.callId !== callId || sealed.callerPhone !== callerPhone)) throw new HttpError(400, "Call session does not match this call.");
+  const out = await callAgent.handleCallTurn({ transcript: clean(body.transcript, 400), state: sealed ? sealed.call : null, lang: clean(body.lang, 5) },
+    callDeps(await placeDatabase()));
+  const seal = state => voiceAgent.sealState({ version: 1, expiresAt: Date.now() + 15 * 60 * 1000, callId, callerPhone, call: state });
+  if (out.action === "handoff") console.warn("[call-booking] hand over to a person:", out.reason || "unknown");
+  if (out.action === "book" && body.callerVerified !== true) {
+    return { ok: true, action: "verify", say: "", verificationRequired: true, sessionToken: seal({ ...out.state, stage: "confirm" }) };
+  }
+  const result = out.action === "book" ? await bookCall(out, { callId, callerPhone }) : out;
+  const { state, ...rest } = result;
+  return { ok: true, ...rest, sessionToken: ["listen", "confirm"].includes(result.action) ? seal(state) : null };
+});
+
+/** POST /api/calls/preview: the call conversation for the demo page. Books nothing, needs no sign-in. */
+async function handleCallPreview(req, res) {
+  try {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
+    if (understandLimited(req)) {
+      res.setHeader("Retry-After", "60");
+      return sendJson(res, 429, { error: "Too many lookups. Please try again shortly." });
+    }
+    const body = await readBody(req);
+    const llm = body.llm === false || modelLimited(req) ? false : undefined;
+    const out = await callAgent.handleCallTurn({ transcript: clean(body.transcript, 400), state: body.state || null, lang: clean(body.lang, 5) },
+      callDeps(await placeDatabase(), llm));
+    if (out.action === "book") {
+      return sendJson(res, 200, { ok: true, preview: true, ...out, action: "booked", rideId: "R-preview", say: callAgent.bookedSay(out.state, { rideId: "R-preview", fare: out.booking.fare }) });
+    }
+    return sendJson(res, 200, { ok: true, preview: true, ...out });
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error("call preview failed:", err.message);
+    return sendJson(res, status, { error: status === 500 ? "Something went wrong on the server." : err.message });
+  }
+}
+
+/** POST /api/calls/transcribe: { audio (base64), mimeType, lang } -> { transcript } with Gemini.
+ * 503 when GEMINI_API_KEY is missing and 429 when its free tier is busy: the page then uses the browser's own
+ * speech recognition. Shares the model rate limit with the place AI. */
+async function handleCallTranscribe(req, res) {
+  try {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
+    if (!process.env.GEMINI_API_KEY) return sendJson(res, 503, { error: "Gemini speech to text is not configured.", fallback: "browser" });
+    if (modelLimited(req)) {
+      res.setHeader("Retry-After", "60");
+      return sendJson(res, 429, { error: "Too many recordings. Please try again shortly.", fallback: "browser" });
+    }
+    const body = await readBody(req);
+    const out = await callStt.transcribe({ audio: body.audio, mimeType: body.mimeType, lang: clean(body.lang, 5) });
+    return sendJson(res, 200, { ok: true, transcript: out.transcript });
+  } catch (err) {
+    if (["BAD_AUDIO", "AUDIO_TOO_LARGE"].includes(err.code)) return sendJson(res, 400, { error: err.message });
+    if (err.code === "STT_BUSY") return sendJson(res, 429, { error: err.message, fallback: "browser" });
+    if (["STT_UNAVAILABLE", "STT_NOT_CONFIGURED"].includes(err.code)) return sendJson(res, 503, { error: err.message, fallback: "browser" });
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error("call transcribe failed:", err.message);
+    return sendJson(res, status, { error: status === 500 ? "Something went wrong on the server." : err.message });
+  }
+}
+
+/* ------------------------ Call booking with Gemini Live ------------------------ */
+
+/** deps for lib/call-live.js: the place AI, the fare, and exact GoRide place names read out as options. */
+async function liveDeps(llm) {
+  const base = callDeps(await placeDatabase(), llm);
+  const index = await placeIndex();
+  const norm = t => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return {
+    ...base,
+    exact: text => {
+      const hit = places.resolve(text, index);
+      return hit && hit.confidence === 1 && norm(hit.place.name) === norm(text) ? hit.place : null;
+    }
+  };
+}
+
+const liveTokenHits = new Map();
+/** POST /api/calls/live/token: a one-use Gemini Live token for the call page (same site only, 3 a minute). */
+async function handleLiveToken(req, res) {
+  try {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
+    if (!isTrustedWrite(req)) return sendJson(res, 403, { error: "Cross-site request rejected." });
+    if (!process.env.GEMINI_API_KEY) return sendJson(res, 503, { error: "Gemini Live is not configured.", fallback: "steps" });
+    if (placeRateExceeded(liveTokenHits, req, 3)) {
+      res.setHeader("Retry-After", "60");
+      return sendJson(res, 429, { error: "Too many Live calls. Please try again shortly.", fallback: "steps" });
+    }
+    const body = await readBody(req);
+    const lang = ["ne", "mai", "en"].includes(body.lang) ? body.lang : "ne";
+    const out = await callLive.createLiveToken();
+    return sendJson(res, 200, { ok: true, ...out, systemInstruction: callLive.systemInstruction(lang), tools: callLive.TOOLS });
+  } catch (err) {
+    if (err.code === "LIVE_BUSY") return sendJson(res, 429, { error: err.message, fallback: "steps" });
+    if (["LIVE_UNAVAILABLE", "LIVE_NOT_CONFIGURED"].includes(err.code)) return sendJson(res, 503, { error: err.message, fallback: "steps" });
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error("live token failed:", err.message);
+    return sendJson(res, status, { error: status === 500 ? "Something went wrong on the server." : err.message });
+  }
+}
+
+/** POST /api/calls/live/quote: Gemini's quote_trip tool. Finds both places and the fare; books nothing. */
+async function handleLiveQuote(req, res) {
+  try {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
+    if (understandLimited(req)) {
+      res.setHeader("Retry-After", "60");
+      return sendJson(res, 429, { error: "Too many lookups. Please try again shortly." });
+    }
+    const body = await readBody(req);
+    const llm = modelLimited(req) ? false : undefined;
+    return sendJson(res, 200, await callLive.quoteTrip(body, await liveDeps(llm)));
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error("live quote failed:", err.message);
+    return sendJson(res, status, { error: status === 500 ? "Something went wrong on the server." : err.message });
+  }
+}
+
+/** POST /api/admin/calls/live-book: Gemini's book_ride tool on the live call desk. Refused unless the caller's
+ * own last words (Gemini's transcription) are a clear yes and both places are still sure. */
+route("POST", "/api/admin/calls/live-book", async ({ body, user }) => {
+  if (user.role !== "admin") throw new HttpError(403, "Only an admin can run the call desk.");
+  let callerPhone;
+  try { callerPhone = sms.normalizeNepalPhone(body.callerPhone); } catch { throw new HttpError(400, "Enter the caller's 10-digit Nepali mobile number."); }
+  const callId = clean(body.callId, 100).replace(/[^\w:.-]/g, "");
+  if (!callId) throw new HttpError(400, "A unique call ID is required.");
+  const check = await callLive.checkBooking(body, clean(body.lastCallerWords, 400), await liveDeps());
+  if (!check.ok) return { ok: false, reason: check.reason };
+  try {
+    const ride = await createPhoneBooking({
+      callId: "live:" + callId, callerPhone, callerName: "Phone caller", callerVerified: true,
+      pickup: check.pickup, destination: check.destination, pickupPhrase: check.pickupPhrase, vehicle: check.vehicle, payment: "Cash"
+    });
+    return { ok: true, rideId: ride.rideId, fare: ride.fare, pickup: ride.pickup, destination: ride.destination, vehicle: ride.vehicle };
+  } catch (error) {
+    if (error instanceof HttpError && [409, 422].includes(error.status)) {
+      console.warn("[call-booking] live booking refused:", error.status);
+      return { ok: false, reason: error.status === 409 ? "active_ride" : "not_bookable" };
+    }
+    throw error;
+  }
+});
+
 function hasVoiceToken(req) {
   const expected = String(process.env.VOICE_BOOKING_WEBHOOK_SECRET || "");
   const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
@@ -2696,6 +2903,9 @@ async function ensureDb() {
   return dbInitPromise;
 }
 
+// Called server-to-server by a telephony provider (no Origin header, no user session). Each checks its own secret.
+const PHONE_PROVIDER_ROUTES = ["/api/voice/turn", "/api/voice/call-turn", "/api/voice/voipbin/otp/start", "/api/voice/voipbin/otp/booking"];
+
 const requestHandler = async (req, res) => {
   // Inject security headers on every response (JSON, static, errors).
   const originalWriteHead = res.writeHead.bind(res);
@@ -2711,6 +2921,10 @@ const requestHandler = async (req, res) => {
   if (pathname === "/api/places/understand") return handlePlaceUnderstand(req, res);
   if (pathname === "/api/places/learn") return handlePlaceLearn(req, res);
   if (pathname === "/api/sms/preview") return handleSmsPreview(req, res);
+  if (pathname === "/api/calls/preview") return handleCallPreview(req, res);
+  if (pathname === "/api/calls/transcribe") return handleCallTranscribe(req, res);
+  if (pathname === "/api/calls/live/token") return handleLiveToken(req, res);
+  if (pathname === "/api/calls/live/quote") return handleLiveQuote(req, res);
   if (!VOICE_WEBHOOK_ROUTES.has(pathname) && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !isTrustedWrite(req)) {
     return sendJson(res, 403, { error: "Cross-site request rejected." });
   }
@@ -2764,7 +2978,7 @@ const requestHandler = async (req, res) => {
     }
     const publicRoutes = ["/api/health", "/api/trip-status", "/api/auth/session", "/api/auth/profile", "/api/auth/link/request", "/api/auth/link/verify",
       "/api/auth/link/email/request", "/api/auth/link/email/verify", "/api/auth/link/admin", "/api/auth/lookup",
-      "/api/admin/login", "/api/admin/logout", "/api/admin/session", "/api/voice/bookings"];
+      "/api/admin/login", "/api/admin/logout", "/api/admin/session", "/api/voice/bookings", ...PHONE_PROVIDER_ROUTES];
     if (!user && !publicRoutes.includes(pathname) && !VOICE_WEBHOOK_ROUTES.has(pathname)) {
       return sendJson(res, 401, { error: "Please sign in with your GoRide account." });
     }

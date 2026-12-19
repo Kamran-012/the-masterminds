@@ -283,7 +283,8 @@
     async function checkProfile() {
       const result = await appCall("/api/auth/session");
       if (result.user) {
-        location.replace("/");
+        // Keep an already-authenticated administrator on the operations portal.
+        location.replace(result.user.role === "admin" ? "/admin" : "/");
         return { ...result, redirected: true };
       }
       if (result.adminRequired) {

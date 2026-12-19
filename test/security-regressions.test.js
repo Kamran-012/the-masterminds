@@ -22,12 +22,13 @@ test("admin access requires a verified Neon session and a server-side grant", ()
   assert.doesNotMatch(server + access, /GORIDE_ADMIN_PASSWORD|GORIDE_ADMIN_NUMBER|verifyAdminToken/);
 });
 
-test("admin sessions can open the public app while non-admins remain at the admin login", () => {
+test("admin and customer sessions stay on their own portals", () => {
+  assert.match(app, /if \(auth\.user\.role === "admin" && !isAdminPage\(\)\) \{\s*location\.replace\("\/admin"\);\s*return;/);
   assert.match(app, /if \(isAdminPage\(\) && auth\.user\.role !== "admin"\) return;/);
-  assert.doesNotMatch(app, /location\.replace\("\/"\)/);
-  assert.match(app, /const initialView = auth\.user\.role === "admin" && !isAdminPage\(\)/);
+  assert.match(app, /const initialView = auth\.user\.role;/);
   assert.match(app, /auth\.user\.role === "admin"\s*\? tab\.dataset\.view === "admin"/);
   assert.match(app, /current\.role === "admin" && !isAdminPage\(\)/);
+  assert.match(authPage, /location\.replace\(result\.user\.role === "admin" \? "\/admin" : "\/"\)/);
 });
 
 test("new profiles cannot self-assign admin or claim an existing phone", () => {

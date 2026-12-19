@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>GoRide Call · book a ride by phone call</title>
+  <meta name="description" content="Call GoRide and say where you're going in Nepali, Maithili or English. GoRide reads the trip and fare back and books when you say yes.">
+  <meta name="theme-color" content="#0f1b2d">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Mukta:wght@500;700&display=swap">
+  <link rel="stylesheet" href="/ui.css">
+  <link rel="stylesheet" href="/call-desk.css">
+</head>
+<body class="cd">
+  <header class="cd-top">
+    <a href="/" aria-label="GoRide home"><img src="/brand/goride-wordmark-white.svg" alt="GoRide" height="22"></a>
+    <span class="cd-tag">Call booking</span>
+    <nav class="cd-modes" aria-label="Mode">
+      <button type="button" class="cd-mode is-active" data-mode="practice" aria-pressed="true">Practice</button>
+      <button type="button" class="cd-mode" data-mode="live" aria-pressed="false">Live call desk</button>
+    </nav>
+  </header>
+
+  <main class="cd-main">
+    <section class="cd-panel">
+      <h1 class="cd-title">Call GoRide. Say where you're going.</h1>
+      <p class="cd-lede" id="modeNote">Practice: talk to GoRide as a caller would. It answers out loud and books nothing.</p>
+
+      <div class="cd-setup">
+        <label>Caller language
+          <select id="lang">
+            <option value="ne">नेपाली (Nepali)</option>
+            <option value="mai">मैथिली (Maithili)</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <label>Voice
+          <select id="engine">
+            <option value="live">Gemini Live (talks back like a person)</option>
+            <option value="steps">Step by step (works without Gemini)</option>
+          </select>
+        </label>
+        <label id="phoneBox" hidden>Caller's number (from the phone screen)
+          <input id="callerPhone" inputmode="numeric" maxlength="16" placeholder="98XXXXXXXX" autocomplete="off">
+        </label>
+        <label class="cd-check"><input type="checkbox" id="speakOut" checked> Speak replies out loud</label>
+      </div>
+
+      <div class="cd-controls">
+        <button type="button" class="cd-start" id="startBtn">Answer call</button>
+        <button type="button" class="cd-talk" id="talkBtn" disabled aria-pressed="false">Listen again</button>
+        <button type="button" class="cd-end" id="endBtn" disabled>End call</button>
+      </div>
+      <p class="cd-status" id="status" aria-live="polite">Press Answer call to start.</p>
+
+      <form id="typeForm" class="cd-type" autocomplete="off">
+        <label for="typed" class="sr-only">Type what the caller said</label>
+        <input id="typed" maxlength="400" placeholder="Or type what the caller said, e.g. रानी मन्दिर पछाडिबाट ट्राफिक चोक" disabled>
+        <button type="submit" id="sendTyped" disabled>Send</button>
+      </form>
+
+      <div id="handoff" class="cd-handoff" role="alert" hidden>
+        <strong>A person takes over now.</strong> <span id="handoffWhy"></span>
+      </div>
+      <ol class="cd-log" id="log" aria-live="polite"></ol>
+    </section>
+
+    <aside class="cd-side">
+      <h2>How a real call works</h2>
+      <ol>
+        <li>A rider calls the GoRide number on the team's Android phone from any phone, with no internet.</li>
+        <li>The team member answers, turns on the speaker and sets the phone next to this page in <b>Live call desk</b> mode.</li>
+        <li>With <b>Gemini Live</b>, Gemini talks with the rider in Nepali, Maithili or English and uses GoRide's place AI to find the places and the fare. <b>Step by step</b> does the same with GoRide's own questions, and is used automatically when Gemini isn't available.</li>
+        <li>When the rider says <b>हो</b> or <b>yes</b>, the ride is booked and dispatched. If GoRide isn't sure twice, or the rider asks for a person, the team member takes over.</li>
+      </ol>
+      <p class="cd-small">Live call desk needs an admin sign-in. Practice needs nothing and books nothing.</p>
+    </aside>
+  </main>
+  <script src="/call-desk.js" defer></script>
+</body>
+</html>
