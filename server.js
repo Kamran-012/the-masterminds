@@ -1129,6 +1129,7 @@ route("POST", "/api/voice/bookings", async ({ req, body }) => {
   const ride = await db.withClient(async client => {
     await client.query("begin");
     try {
+      await client.query("select pg_advisory_xact_lock(hashtext($1))", ["voice-call:" + callId]);
       await client.query("select pg_advisory_xact_lock(hashtext($1))", ["booking:" + callerPhone]);
       const duplicate = await client.query("select id, status, fare from rides where voice_call_id = $1", [callId]);
       if (duplicate.rowCount) {
@@ -2136,7 +2137,7 @@ const requestHandler = async (req, res) => {
     const matched = matchRoute(req.method, pathname);
     if (!matched) return sendJson(res, 404, { error: "Unknown API route." });
 
-    const authSession = ["/api/health", "/api/trip-status", "/api/admin/logout"].includes(pathname) ? null : await getNeonAuthSession(req);
+    const authSession = ["/api/health", "/api/trip-status", "/api/admin/logout", "/api/voice/bookings"].includes(pathname) ? null : await getNeonAuthSession(req);
     const authUser = authSession?.user || null;
     const profileUser = authSession ? await currentUser(authSession) : null;
     // Check every admin profile, including on shared routes such as state and GPS.
