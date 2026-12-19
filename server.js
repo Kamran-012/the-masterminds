@@ -1329,7 +1329,7 @@ route("POST", "/api/voice/voipbin/otp/booking", async ({ body }) => {
       limit 1`,
     [fields.callId, fields.callerPhone]
   );
-  if (!challenge.rowCount) throw new HttpError(403, "Verification code expired or unavailable.");
+  if (!challenge.rowCount) return { ok: false, say: "पुष्टि कोडको समय सकिएको छ वा उपलब्ध छैन। कृपया फेरि कल गरेर बुकिङ सुरु गर्नुहोस्।" };
 
   const expectedHash = Buffer.from(challenge.rows[0].otp_hash, "hex");
   const suppliedHash = Buffer.from(hashVoipbinOtp(secret, fields.callId, fields.callerPhone, code), "hex");
@@ -1338,7 +1338,7 @@ route("POST", "/api/voice/voipbin/otp/booking", async ({ body }) => {
       "update voice_phone_verifications set attempts = least(attempts + 1, 5) where call_id = $1",
       [fields.callId]
     );
-    throw new HttpError(403, "The verification code is incorrect.");
+    return { ok: false, say: "पुष्टि कोड मिलेन। कृपया फेरि सही कोड प्रयोग गरेर बुकिङ गर्नुहोस्।" };
   }
 
   const bookingSecret = String(process.env.VOICE_BOOKING_WEBHOOK_SECRET || "");
@@ -1347,19 +1347,30 @@ route("POST", "/api/voice/voipbin/otp/booking", async ({ body }) => {
   }
   const bookingRoute = matchRoute("POST", "/api/voice/bookings");
   if (!bookingRoute) throw new HttpError(500, "Phone booking handler is unavailable.");
-  const result = await bookingRoute.handler({
-    req: { headers: { authorization: "Bearer " + bookingSecret } },
-    body: {
-      callId: fields.callId,
-      callerPhone: fields.callerPhone,
-      callerName: fields.callerName,
-      callerVerified: true,
-      pickup: fields.pickup,
-      destination: fields.destination,
-      vehicle: fields.vehicle,
-      payment: fields.payment
+  let result;
+  try {
+    result = await bookingRoute.handler({
+      req: { headers: { authorization: "Bearer " + bookingSecret } },
+      body: {
+        callId: fields.callId,
+        callerPhone: fields.callerPhone,
+        callerName: fields.callerName,
+        callerVerified: true,
+        pickup: fields.pickup,
+        destination: fields.destination,
+        vehicle: fields.vehicle,
+        payment: fields.payment
+      }
+    });
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 409) {
+      return { ok: false, say: "यो फोन नम्बरबाट पहिले नै एउटा राइड चलिरहेको छ। कृपया हालको राइड पूरा भएपछि फेरि कल गर्नुहोस्।" };
     }
-  });
+    if (error instanceof HttpError && error.status === 422) {
+      return { ok: false, say: "पिकअप वा गन्तव्यको स्थान स्पष्ट भएन। कृपया नजिकको चिनिने ठाउँ बताएर फेरि बुकिङ गर्नुहोस्।" };
+    }
+    throw error;
+  }
   await db.query(
     "update voice_phone_verifications set verified_at = now() where call_id = $1 and phone = $2",
     [fields.callId, fields.callerPhone]
