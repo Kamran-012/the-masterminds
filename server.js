@@ -15,6 +15,7 @@ const adminAccess = require("./lib/admin-access");
 const { adminAuthUserIds } = adminAccess;
 const { isTrustedWrite, retryAfter, overLimit, clientAddress } = require("./lib/request-policy");
 const { subscriptionState } = require("./lib/subscriptions");
+const sharedRides = require("./lib/shared-rides");
 const { migrationState } = require("./lib/db-health");
 const places = require("./lib/places");
 const placeAi = require("./lib/place-ai");
@@ -217,6 +218,13 @@ function mapRide(row, viewer = {}) {
     driverName: isAdmin || isPassenger ? row.driver_name || "" : "",
     commission: row.commission,
     driverEarning: row.driver_earning,
+    // Shared ride: the rider asked to share; joined means this rider rides along on another booking,
+    // shareRiders counts riders who joined this one. soloFare is what the rider pays if nobody shares.
+    shareRide: Boolean(row.share_ride),
+    womenOnly: Boolean(row.women_only),
+    sharedJoined: Boolean(row.share_lead),
+    shareRiders: Number(row.share_riders || 0),
+    soloFare: row.solo_fare == null ? null : Number(row.solo_fare),
     createdAt: row.created_at.toISOString(),
     completedAt: row.completed_at ? row.completed_at.toISOString() : null,
     // Only the offered driver's own state query selects this: when their offer runs out.
@@ -920,13 +928,23 @@ async function dispatchNextOffer(rideId, refill = false) {
         [rideId]
       );
       const rideResult = await client.query(
-        "select id, status, vehicle, pickup, pickup_lat, pickup_lng, requested_female_driver, dispatch_round, passenger_phone from rides where id = $1 for update",
+        "select id, status, vehicle, pickup, pickup_lat, pickup_lng, requested_female_driver, dispatch_round, passenger_phone, share_lead from rides where id = $1 for update",
         [rideId]
       );
       const ride = rideResult.rows[0];
       if (!ride || ride.status !== "searching") {
         await client.query("commit");
         return null;
+      }
+      if (ride.share_lead) {
+        // A rider who joined a shared ride is picked up by the driver who accepts the first booking.
+        // If that booking ended without a driver, this rider goes back to their own fare and is offered alone.
+        const lead = await client.query("select status from rides where id = $1", [ride.share_lead]);
+        if (["searching", "accepted", "arrived", "in_progress"].includes(lead.rows[0]?.status)) {
+          await client.query("commit");
+          return { offered: false, reason: "shared_with_lead" };
+        }
+        await client.query("update rides set share_lead = null, fare = coalesce(solo_fare, fare), updated_at = now() where id = $1", [ride.id]);
       }
       const pending = await client.query(
         "select count(*)::int as total from ride_offers where ride_id = $1 and status = 'offered' and expires_at > now()",
@@ -1080,7 +1098,8 @@ async function tryDispatch(id, refill = false) {
 }
 
 const liveOfferSql = `exists (select 1 from ride_offers o where o.ride_id = r.id
-  and o.status = 'offered' and o.expires_at > now()) as has_live_offer`;
+  and o.status = 'offered' and o.expires_at > now()) as has_live_offer,
+  (select count(*)::int from rides f where f.share_lead = r.id and f.status <> 'cancelled') as share_riders`;
 
 route("GET", "/api/state", async ({ user }) => {
   const isAdmin = user.role === "admin";
@@ -1680,6 +1699,7 @@ route("POST", "/api/rides", async ({ user, authUser, body }) => {
     throw new HttpError(409, "The fare has changed. Reload and review the new price before requesting.");
   }
 
+  const sharing = sharedRides.readChoice(body, vehicle);
   await expireRides(true);
   const note = clean(body.pickupNote, 120);
   const chat = note ? [{ kind: "pickup_note", sender: "Pickup instructions", text: note, at: new Date().toISOString() }] : [];
@@ -1696,22 +1716,82 @@ route("POST", "/api/rides", async ({ user, authUser, body }) => {
       if (existing.rowCount) throw new HttpError(409, "You already have a ride. Check its progress before booking again.");
       const result = await client.query(
         `insert into rides (id, passenger_phone, pickup, destination, vehicle, payment, fare, status,
-                            requested_female_driver, pickup_lat, pickup_lng, destination_lat, destination_lng, chat)
-         values ($1, $2, $3, $4, $5, $6, $7, 'searching', $8, $9, $10, $11, $12, $13::jsonb) returning *`,
-        [newId("R"), user.phone, pickup, destination, vehicle, payment, quote.fare, Boolean(body.requestedFemaleDriver),
-          pickupCoords.lat, pickupCoords.lng, destinationCoords.lat, destinationCoords.lng, JSON.stringify(chat)]
+                            requested_female_driver, pickup_lat, pickup_lng, destination_lat, destination_lng, chat,
+                            share_ride, women_only, solo_fare)
+         values ($1, $2, $3, $4, $5, $6, $7, 'searching', $8, $9, $10, $11, $12, $13::jsonb, $14, $15, $7) returning *`,
+        [newId("R"), user.phone, pickup, destination, vehicle, payment, quote.fare,
+          Boolean(body.requestedFemaleDriver) || sharing.womenOnly,
+          pickupCoords.lat, pickupCoords.lng, destinationCoords.lat, destinationCoords.lng, JSON.stringify(chat),
+          sharing.share, sharing.womenOnly]
       );
       await trips.savePreferences(client, result.rows[0].id, body);
+      let saved = result.rows[0];
+      if (sharing.share) saved = await joinSharedRide(client, saved) || saved;
       await client.query("commit");
-      return result.rows[0];
+      return saved;
     } catch (error) {
       await client.query("rollback");
       throw error;
     }
   });
-  await tryDispatch(ride.id);
+  // A rider who joined a shared ride rides along with its driver; only the first booking is offered to drivers.
+  if (!ride.share_lead) await tryDispatch(ride.id);
   return mapRide(ride, user);
 });
+
+/** Pair a new shared booking with an open one going the same way (lib/shared-rides.js). Inside the booking transaction. */
+async function joinSharedRide(client, ride) {
+  const pickupLat = Number(ride.pickup_lat), pickupLng = Number(ride.pickup_lng);
+  const latDelta = sharedRides.MAX_PICKUP_GAP_KM / 110.574;
+  const lngDelta = sharedRides.MAX_PICKUP_GAP_KM / (111.320 * Math.cos(pickupLat * Math.PI / 180));
+  const open = await client.query(
+    `select * from rides l
+      where l.status = 'searching' and l.share_ride and l.share_lead is null and l.id <> $1
+        and l.passenger_phone <> $2 and l.vehicle = $3 and l.women_only = $4
+        and l.created_at > now() - ($5 * interval '1 minute')
+        and l.pickup_lat between $6 and $7 and l.pickup_lng between $8 and $9
+        and not exists (select 1 from rides f where f.share_lead = l.id and f.status <> 'cancelled')
+      order by l.created_at limit 5
+      for update skip locked`,
+    [ride.id, ride.passenger_phone, ride.vehicle, Boolean(ride.women_only), sharedRides.MAX_WAIT_MIN,
+      pickupLat - latDelta, pickupLat + latDelta, pickupLng - lngDelta, pickupLng + lngDelta]
+  );
+  const point = (lat, lng) => ({ lat: Number(lat), lng: Number(lng) });
+  const lead = open.rows.find(row => sharedRides.samePath(
+    { pickup: point(row.pickup_lat, row.pickup_lng), destination: point(row.destination_lat, row.destination_lng) },
+    { pickup: point(ride.pickup_lat, ride.pickup_lng), destination: point(ride.destination_lat, ride.destination_lng) }
+  ));
+  if (!lead) return null;
+  await client.query("update rides set fare = $2, updated_at = now() where id = $1",
+    [lead.id, sharedRides.sharedFare(lead.solo_fare ?? lead.fare)]);
+  const joined = await client.query(
+    "update rides set share_lead = $2, fare = $3, updated_at = now() where id = $1 returning *",
+    [ride.id, lead.id, sharedRides.sharedFare(ride.solo_fare ?? ride.fare)]
+  );
+  return joined.rows[0];
+}
+
+/** After a cancellation: the other rider goes back to their own fare, and a rider left waiting is offered to drivers again. */
+async function releaseSharedRide(ride) {
+  if (!ride?.share_ride) return;
+  const live = ["searching", "accepted", "arrived", "in_progress"];
+  try {
+    if (ride.share_lead) {
+      await db.query("update rides set fare = coalesce(solo_fare, fare), updated_at = now() where id = $1 and status = any($2::text[])",
+        [ride.share_lead, live]);
+      await db.query("update rides set share_lead = null where id = $1", [ride.id]);
+      return;
+    }
+    const riders = await db.query(
+      `update rides set share_lead = null, fare = coalesce(solo_fare, fare), updated_at = now()
+        where share_lead = $1 and status = any($2::text[]) returning id, status`,
+      [ride.id, live]
+    );
+    for (const row of riders.rows) if (row.status === "searching") await tryDispatch(row.id);
+  } catch (error) {
+    console.error("Shared ride release deferred", ride.id, error.code || error.name);
+  }
+}
 
 // A contact needs only the bearer link. Keep its token in the POST body.
 route("POST", "/api/trip-status", async ({ body }) => trips.follow(db, body.token));
@@ -1792,6 +1872,12 @@ route("PATCH", "/api/rides/:id", async ({ user, params, body }) => {
         if (!updated.rowCount) throw new HttpError(409, "This ride is no longer available.");
         await client.query(
           "update ride_offers set status = case when driver_phone = $2 then 'accepted' else 'cancelled' end, responded_at = now() where ride_id = $1 and status = 'offered'",
+          [ride.id, user.phone]
+        );
+        // Riders who joined this shared ride go with the same driver.
+        await client.query(
+          `update rides set status = 'accepted', driver_phone = $2, accepted_at = now(), updated_at = now()
+            where share_lead = $1 and status = 'searching'`,
           [ride.id, user.phone]
         );
         await client.query(
@@ -1932,7 +2018,7 @@ route("PATCH", "/api/rides/:id", async ({ user, params, body }) => {
       at: new Date().toISOString(),
       kind: "cancellation"
     };
-    return db.withClient(async client => {
+    const cancelled = await db.withClient(async client => {
       await client.query("begin");
       try {
         // Use the dispatch lock so a concurrent offer cannot outlive a cancellation.
@@ -1953,12 +2039,14 @@ route("PATCH", "/api/rides/:id", async ({ user, params, body }) => {
           [ride.id]
         );
         await client.query("commit");
-        return mapRide(updated.rows[0], user);
+        return updated.rows[0];
       } catch (error) {
         await client.query("rollback");
         throw error;
       }
     });
+    await releaseSharedRide(cancelled);
+    return mapRide(cancelled, user);
   }
 
   throw new HttpError(400, "Unknown ride action.");

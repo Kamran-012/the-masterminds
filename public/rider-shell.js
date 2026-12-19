@@ -101,7 +101,7 @@
     $('noteAction').classList.toggle('selected', note);
     $('noteAction').querySelector('span').textContent = note ? 'Note added' : 'Add note';
     $('pinAction').querySelector('span').textContent = $('verifyPickup').checked ? 'PIN on' : 'Pickup PIN';
-    const preferences = ['preferFemaleDriver', 'quietRide', 'chatOnly'].some(id => $(id).checked);
+    const preferences = ['preferFemaleDriver', 'quietRide', 'chatOnly', 'shareRide'].some(id => $(id)?.checked);
     $('preferenceAction').classList.toggle('selected', preferences);
     const payment = $('paymentMethod').value === 'Cash' ? 'Cash' : 'Digital';
     $('paymentAction').querySelector('span').textContent = payment;

@@ -231,16 +231,33 @@ function syncBookingButton() {
 }
 
 vehicle.addEventListener("change", updateFare);
+// Shared rides: autos and cars only; women-only sharing is offered 7 PM to 6 AM Nepal time.
+function nepalNight(now = new Date()) {
+  const hour = Math.floor(((now.getUTCHours() * 60 + now.getUTCMinutes() + 345) % 1440) / 60);
+  return hour >= 19 || hour < 6;
+}
+function syncShareOptions() {
+  const shareable = /auto|rickshaw|car/i.test(vehicle.value);
+  if ($("shareRideRow")) $("shareRideRow").hidden = !shareable;
+  if (!shareable && $("shareRide")) $("shareRide").checked = false;
+  const womenOnlyOffered = shareable && Boolean($("shareRide")?.checked) && nepalNight();
+  if ($("womenOnlyRow")) $("womenOnlyRow").hidden = !womenOnlyOffered;
+  if (!womenOnlyOffered && $("womenOnly")) $("womenOnly").checked = false;
+  updatePreferences();
+}
+vehicle.addEventListener("change", syncShareOptions);
 function updatePreferences() {
   if (!$("preferenceSummary")) return;
   $("preferenceSummary").textContent = [
+    $("shareRide")?.checked ? ($("womenOnly")?.checked ? "Shared, women only" : "Shared") : "",
     $("preferFemaleDriver")?.checked ? "Female driver" : "",
     $("quietRide").checked ? "Quiet" : "",
     $("chatOnly").checked ? "Chat" : ""
   ].filter(Boolean).join(" · ");
 }
-for (const id of ["quietRide", "chatOnly", "preferFemaleDriver"]) $(id)?.addEventListener("change", updatePreferences);
-updatePreferences();
+for (const id of ["quietRide", "chatOnly", "preferFemaleDriver", "womenOnly"]) $(id)?.addEventListener("change", updatePreferences);
+$("shareRide")?.addEventListener("change", syncShareOptions);
+syncShareOptions();
 for (const id of ["pickup", "destination"]) {
   $(id).addEventListener("input", () => {
     if (!sendingRide) setStatus("");
@@ -283,6 +300,8 @@ $("bookingForm").addEventListener("submit", async event => {
       method: "POST",
       body: { pickup, destination, vehicle: vehicle.value, payment: $("paymentMethod").value,
         requestedFemaleDriver: Boolean($("preferFemaleDriver")?.checked),
+        shareRide: Boolean($("shareRide")?.checked && !$("shareRideRow")?.hidden),
+        womenOnly: Boolean($("womenOnly")?.checked && !$("womenOnlyRow")?.hidden),
         verifyPickup: $("verifyPickup")?.checked, quietRide: $("quietRide")?.checked, chatOnly: $("chatOnly")?.checked,
         pickupNote: $("pickupNote")?.value.trim(), pickupCoords, destinationCoords, expectedFare }
     });
@@ -921,7 +940,7 @@ function render() {
       driverPickupLabel(ride.pickup)
     )}</span></p><p><b>Drop-off</b><span>${escapeHTML(ride.destination)}</span></p><p><b>Ride</b><span>${escapeHTML(
       ride.vehicle
-    )}</span></p><div class="request-fare"><span>Ride fare</span><strong>${money(ride.fare)}</strong></div>
+    )}${ride.shareRiders ? ` · shared: ${ride.shareRiders + 1} riders, nearby pickups${ride.womenOnly ? ", women only" : ""}` : ""}</span></p><div class="request-fare"><span>Ride fare</span><strong>${money(ride.fare)}</strong></div>
     <p class="fine-print">You earn <strong>${money(earning)}</strong> after the ${money(commission)} GoRide fee, before expenses.</p>
     ${ride.offerExpiresAt ? `<div class="offer-timer" data-ride="${escapeHTML(ride.id)}" data-expires="${escapeHTML(ride.offerExpiresAt)}" role="timer" aria-live="off"><span class="offer-timer-track"><span class="offer-timer-bar"></span></span><small>Respond soon</small></div>` : ""}<div class="button-row"><button class="secondary-btn" id="rejectRide">Decline</button><button class="primary-btn" id="acceptRide">Accept ride</button></div>`;
     tickOfferTimers();
@@ -1011,7 +1030,8 @@ function render() {
     // Never put the actual PIN into a DOM attribute or a cache key.
     const tripKey = [passengerActive.id, passengerActive.status, passengerActive.hasLiveOffer, passengerActive.driverName, passengerActive.requestedFemaleDriver, passengerActive.arrivedAt, passengerActive.startedAt,
       passengerActive.pinRequired, passengerActive.pinLocked, Boolean(passengerActive.pickupPin),
-      passengerActive.driverVehicle?.plate, passengerActive.quietRide, passengerActive.chatOnly].join("|");
+      passengerActive.driverVehicle?.plate, passengerActive.quietRide, passengerActive.chatOnly,
+      passengerActive.fare, passengerActive.sharedJoined, passengerActive.shareRiders].join("|");
     if (passengerRide.dataset.tripKey !== tripKey) {
       if (passengerRide.dataset.status !== passengerActive.status) {
         passengerRide.closest(".sheet-body")?.scrollTo(0, 0);
@@ -1023,6 +1043,10 @@ function render() {
         .join("");
       const driverName = passengerActive.driverName || "Assigned GoRide driver";
       const initials = String(driverName).trim().split(/\s+/).slice(0, 2).map(part => part[0] || "").join("").toUpperCase() || "G";
+      const shareNote = !passengerActive.shareRide ? ""
+        : passengerActive.sharedJoined || passengerActive.shareRiders
+          ? `<p class="fine-print">Shared ride${passengerActive.womenOnly ? " (women only)" : ""}: another rider going your way is on this trip, so you pay ${money(passengerActive.fare)} instead of ${money(passengerActive.soloFare ?? passengerActive.fare)}.</p>`
+          : `<p class="fine-print">Shared ride${passengerActive.womenOnly ? " (women only)" : ""}: if a rider going your way joins, your fare drops to ${money(Math.max(1, Math.round((passengerActive.soloFare ?? passengerActive.fare) * 0.7)))}.</p>`;
       const driverBlock = passengerActive.status !== "searching"
         ? `<div class="trip-driver"><span class="trip-avatar" aria-hidden="true">${escapeHTML(initials)}</span><div><strong>${escapeHTML(driverName)}</strong><small>${escapeHTML(passengerActive.vehicle)} · ${money(passengerActive.fare)}</small></div></div>`
         : `<p class="trip-fare">${escapeHTML(passengerActive.vehicle)} · ${money(passengerActive.fare)}</p>`;
@@ -1034,6 +1058,7 @@ function render() {
       passengerRide.innerHTML = `<div class="trip-head"><span class="trip-pulse" aria-hidden="true"></span><div><p class="eyebrow">Ride ${escapeHTML(passengerActive.id)} · ${escapeHTML(passengerActive.status.replace("_", " "))}</p><h3>${escapeHTML(statusText)}</h3></div></div>`
         + `<ol class="trip-steps" aria-label="Ride progress">${steps}</ol>`
         + driverBlock
+        + shareNote
         + (["accepted", "in_progress"].includes(passengerActive.status)
           ? `<div class="pickup-tracker"><div><strong id="trackStage">Waiting for driver GPS</strong><small id="trackEstimate"></small></div></div>` : "")
         + passengerPickup(passengerActive)
