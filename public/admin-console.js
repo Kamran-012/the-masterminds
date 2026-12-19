@@ -1,14 +1,16 @@
 /* Admin-only console. Data access is enforced again by the server.
- * Layout: today's numbers, revenue and ride charts, then the two queues that
- * need an admin (drivers to approve, riders waiting for a driver), then all records. */
+ * Layout: a headline that says who is waiting on the admin, the two queues
+ * (drivers to approve, riders waiting for a driver), fare and ride charts, then all records. */
 (() => {
   const $ = id => document.getElementById(id);
   if (!document.body.classList.contains("admin-page")) return;
-  const state = { section: "users", page: 1, limit: 50, query: "", status: "", total: 0, busy: false, range: 14, trends: null };
+  const state = { section: "users", page: 1, limit: 50, query: "", status: "", total: 0, busy: false, range: 14, trends: null, counted: false };
   const money = value => "NPR " + Math.round(Number(value || 0)).toLocaleString("en-IN");
   const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+  const nepal = { timeZone: "Asia/Kathmandu" };
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const date = value => value ? new Date(value).toLocaleString() : "—";
+  const date = value => value ? new Date(value).toLocaleString("en-IN", { ...nepal, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "–";
+  const clock = value => new Date(value).toLocaleTimeString("en-IN", { ...nepal, hour: "numeric", minute: "2-digit" });
   const minutesSince = value => Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 60000));
   const ago = value => {
     if (!value) return "";
@@ -16,10 +18,10 @@
     if (minutes < 1) return "just now";
     if (minutes < 60) return minutes + " min ago";
     const hours = Math.round(minutes / 60);
-    return hours < 24 ? hours + " h ago" : new Date(value).toLocaleDateString();
+    return hours < 24 ? hours + " h ago" : "on " + new Date(value).toLocaleDateString("en-IN", { ...nepal, day: "numeric", month: "short" });
   };
   const words = value => String(value || "").replaceAll("_", " ");
-  const initials = name => String(name || "?").trim().split(/\s+/).slice(0, 2).map(part => part[0] || "").join("").toUpperCase() || "?";
+  const plural = (n, one, many) => n === 1 ? one : many;
   const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const statusOptions = {
     users: [["passenger","Riders"],["driver","Drivers"],["admin","Admins"]],
@@ -30,6 +32,9 @@
   const roleLabel = { passenger: "Rider", driver: "Driver", admin: "Admin" };
   const rideLabel = Object.fromEntries(statusOptions.rides);
   const appLabel = Object.fromEntries(statusOptions.applications);
+  const tone = { completed: "is-done", approved: "is-done", searching: "is-wait", pending: "is-wait", under_review: "is-wait", action_required: "is-wait",
+    accepted: "is-moving", arrived: "is-moving", in_progress: "is-moving", cancelled: "is-stopped", declined: "is-stopped", rejected: "is-stopped", suspended: "is-stopped" };
+  const statusTag = (status, label) => '<span class="desk-status '+(tone[status] || "")+'">'+esc(label)+'</span>';
   let searchTimer;
 
   async function overview(params) {
@@ -50,62 +55,77 @@
   function setError(message) {
     const node = $("adminOpsError"); node.hidden = !message; node.textContent = message || "";
   }
-  function empty(symbol, title, copy) {
-    return '<div class="empty-state"><span class="empty-symbol">'+esc(symbol)+'</span><strong>'+esc(title)+'</strong><p>'+esc(copy)+'</p></div>';
+  function empty(title, copy) {
+    return '<div class="desk-empty"><strong>'+esc(title)+'</strong><p>'+esc(copy)+'</p></div>';
+  }
+  /* Let a handled card fold away before the list reloads, so the change is visible. */
+  async function retire(node) {
+    if (!node || reduceMotion()) return;
+    node.style.maxHeight = node.offsetHeight + "px";
+    node.classList.add("is-leaving");
+    await new Promise(resolve => setTimeout(resolve, 400));
   }
 
-  /* Numbers count up to their new value instead of jumping. */
-  function animateNumber(node, to, format = n => Math.round(n).toLocaleString()) {
+  /* The page's one load moment: the numbers count up from zero the first time. */
+  function countIn(node, to, format = n => Math.round(n).toLocaleString("en-IN")) {
     if (!node) return;
     const target = Number(to || 0);
-    const first = !node.dataset.ready;
-    const from = first ? 0 : Number(node.dataset.value || 0);
-    node.dataset.value = String(target); node.dataset.ready = "1";
-    node.classList.remove("is-loading");
-    if ((!first && from === target) || reduceMotion()) { node.textContent = format(target); return; }
-    if (!first) { node.classList.remove("bump"); void node.offsetWidth; node.classList.add("bump"); }
-    const token = (node._countToken || 0) + 1; node._countToken = token;
-    const started = performance.now(), duration = first ? 1000 : 600;
+    if (state.counted || reduceMotion() || target === 0) { node.textContent = format(target); return; }
+    const started = performance.now(), duration = 900;
     const tick = now => {
-      if (node._countToken !== token) return;
       const p = Math.min(1, (now - started) / duration), eased = 1 - Math.pow(1 - p, 3);
-      node.textContent = format(from + (target - from) * eased);
+      node.textContent = format(target * eased);
       if (p < 1) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   }
 
-  function greet() {
-    const hour = new Date().getHours();
-    $("admGreeting").textContent = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-    $("admToday").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + " · here is what is happening across GoRide.";
+  function tickClock() {
+    const now = new Date();
+    $("admClock").textContent = clock(now);
+    $("admClock").setAttribute("datetime", now.toISOString());
+    $("admToday").textContent = now.toLocaleDateString("en-GB", { ...nepal, weekday: "long", day: "numeric", month: "long", year: "numeric" });
   }
 
-  /* ------------------------------------------------------- today's numbers */
+  /* --------------------------------------------- headline and city ledger */
   function renderSummary(s) {
     const r = s.rides || {}, a = s.applications || {};
     const toApprove = Number(a.pending || 0) + Number(a.under_review || 0);
     const waiting = Number(r.searching || 0);
-    animateNumber($("opsPendingApps"), toApprove);
-    $("opsAppBreakdown").textContent = toApprove ? "Waiting for your decision" : "Nothing to approve";
-    animateNumber($("opsSearching"), waiting);
-    $("opsRideBreakdown").textContent = waiting ? "No driver has taken these yet" : "Nobody is waiting";
-    animateNumber($("opsActiveRides"), Number(r.active || 0));
-    $("opsOnlineDrivers").textContent = Number(s.onlineDrivers || 0).toLocaleString() + " drivers online now";
-    animateNumber($("opsCompletedRides"), Number(r.completed || 0));
-    $("opsFare").textContent = money(s.completedFare) + " in fares · " + money(s.commission) + " commission";
-    document.querySelector('a[href="#adminApprovals"]')?.classList.toggle("has-items", toApprove > 0);
-    document.querySelector('a[href="#adminWaiting"]')?.classList.toggle("has-items", waiting > 0);
+    const head = $("admHeadline");
+    head.classList.toggle("is-clear", !toApprove && !waiting);
+    if (!toApprove && !waiting) {
+      head.textContent = "All clear. Nobody is waiting on you.";
+    } else {
+      const parts = [];
+      if (toApprove) parts.push('<a href="#adminApprovals"><b data-n="'+toApprove+'">'+toApprove+'</b> '+plural(toApprove, "driver wants", "drivers want")+' approval</a>');
+      if (waiting) parts.push('<a href="#adminWaiting"><b data-n="'+waiting+'">'+waiting+'</b> '+plural(waiting, "rider needs", "riders need")+' a driver</a>');
+      const quiet = !toApprove ? ' <span class="desk-quiet">No drivers to approve.</span>' : !waiting ? ' <span class="desk-quiet">No riders are waiting.</span>' : "";
+      head.innerHTML = parts.join(" and ") + "." + quiet;
+      head.querySelectorAll("b[data-n]").forEach(b => countIn(b, b.dataset.n));
+    }
+    countIn($("opsActiveRides"), Number(r.active || 0));
+    countIn($("opsOnlineDrivers"), Number(s.onlineDrivers || 0));
+    countIn($("opsCompletedRides"), Number(r.completed || 0));
+    countIn($("opsFare"), Number(s.completedFare || 0), money);
+    $("opsCommission").textContent = money(s.commission);
+    state.counted = true;
   }
   function setCount(id, value) {
     const node = $(id);
-    const changed = node.textContent !== String(value);
     node.textContent = String(value);
     node.classList.toggle("has-items", value > 0);
-    if (changed && value > 0 && !reduceMotion()) { node.style.animation = "none"; void node.offsetWidth; node.style.animation = ""; }
   }
 
   /* ------------------------------------------- queue 1: drivers to approve */
+  function plate(number) {
+    const raw = String(number || "").trim();
+    if (!raw) return '<div class="plate is-missing">No plate given</div>';
+    // Nepali plates read as two lines: zone and class above, the number below ("Ko 1 Pa" / "2231").
+    const split = raw.match(/^(.*\D)\s*(\d{1,4})$/);
+    const lines = split && split[1].trim() ? [split[1].trim(), split[2]] : [raw];
+    return '<div class="plate" role="img" aria-label="Number plate '+esc(raw)+'">'+lines.map(line => '<span>'+esc(line)+'</span>').join("")+'</div>';
+  }
   async function loadApprovals() {
     const [pending, checking] = await Promise.all([
       overview({ section: "applications", status: "pending", limit: "100" }),
@@ -115,17 +135,17 @@
     const rows = [...(pending.rows || []), ...(checking.rows || [])]
       .sort((x, y) => new Date(x.created_at || x.updated_at) - new Date(y.created_at || y.updated_at));
     setCount("approvalCount", rows.length);
-    $("approvalList").innerHTML = rows.length ? rows.map((x, i) =>
-      '<article class="admin-item" style="--i:'+Math.min(i, 8)+'"><div class="admin-item-main"><span class="adm-avatar" aria-hidden="true">'+esc(initials(x.name))+'</span><div><strong>'+esc(x.name)+'</strong>'+
-      '<span>'+esc(x.phone)+' · applied '+esc(ago(x.created_at))+'</span>'+
-      '<div class="adm-chips"><span class="adm-chip">'+esc(x.vehicle)+'</span><span class="adm-chip'+(x.vehicle_number ? "" : " is-warn")+'">'+esc(x.vehicle_number || "No number plate")+'</span>'+
-      (x.vehicle_model || x.vehicle_color ? '<span class="adm-chip">'+esc([x.vehicle_model, x.vehicle_color].filter(Boolean).join(", "))+'</span>' : "")+
-      '<span class="adm-chip'+(x.license ? "" : " is-warn")+'">Licence: '+esc(x.license || "not given")+'</span>'+
-      (x.status === "under_review" ? '<span class="adm-chip">Being checked</span>' : "")+'</div></div></div>'+
-      '<div class="admin-item-actions"><button type="button" class="primary-btn" data-app-action="approved" data-app-id="'+esc(x.id)+'">Approve</button>'+
-      '<button type="button" class="secondary-btn" data-app-action="action_required" data-app-id="'+esc(x.id)+'">Ask for changes</button>'+
-      '<button type="button" class="secondary-btn" data-app-action="rejected" data-app-id="'+esc(x.id)+'">Reject</button></div></article>'
-    ).join("") : empty("✓", "No drivers waiting", "New driver applications show up here.");
+    $("approvalList").innerHTML = rows.length ? rows.map(x => {
+      const vehicle = [x.vehicle_model, x.vehicle_color && x.vehicle_color.toLowerCase()].filter(Boolean).join(", ");
+      return '<article class="admin-item desk-app"><div>'+plate(x.vehicle_number)+'<span class="plate-kind">'+esc(x.vehicle)+'</span></div>'+
+        '<div class="desk-app-who"><strong>'+esc(x.name)+'</strong>'+
+        (vehicle ? '<p>'+esc(vehicle)+'</p>' : "")+
+        '<p>'+(x.license ? 'Licence '+esc(x.license) : '<span class="desk-flag">No licence number given</span>')+'</p>'+
+        '<p class="desk-meta">'+esc(x.phone)+', applied '+esc(ago(x.created_at))+(x.status === "under_review" ? ". Being checked" : "")+'</p></div>'+
+        '<div class="admin-item-actions"><button type="button" class="primary-btn btn-approve" data-app-action="approved" data-app-id="'+esc(x.id)+'">Approve</button>'+
+        '<button type="button" class="secondary-btn" data-app-action="action_required" data-app-id="'+esc(x.id)+'">Ask for changes</button>'+
+        '<button type="button" class="secondary-btn btn-quiet" data-app-action="rejected" data-app-id="'+esc(x.id)+'">Reject</button></div></article>';
+    }).join("") : empty("No drivers to approve", "New applications appear here as soon as drivers send them.");
     bindReview($("approvalList"));
   }
   function bindReview(root) {
@@ -142,23 +162,38 @@
     button.disabled = true;
     try {
       await send("/api/applications/" + encodeURIComponent(id), "PATCH", { status, note });
+      await retire(button.closest(".admin-item"));
       await refreshAll();
     } catch (error) { window.alert(error.message || "Could not save the decision."); button.disabled = false; }
   }
 
   /* ------------------------------------ queue 2: riders waiting for a driver */
+  function waitText(since) {
+    const seconds = Math.max(0, Math.floor((Date.now() - new Date(since).getTime()) / 1000));
+    if (seconds >= 3600) return Math.floor(seconds / 3600) + " h " + Math.floor((seconds % 3600) / 60) + " m";
+    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  }
+  function tickWaits() {
+    document.querySelectorAll(".desk-ticket[data-since]").forEach(ticket => {
+      const since = ticket.dataset.since, minutes = (Date.now() - new Date(since).getTime()) / 60000;
+      ticket.querySelector(".desk-wait b").textContent = waitText(since);
+      ticket.classList.toggle("is-late", minutes >= 5 && minutes < 10);
+      ticket.classList.toggle("is-urgent", minutes >= 10);
+    });
+  }
   async function loadWaiting() {
     const data = await overview({ section: "rides", status: "searching", limit: "50" });
     const rows = (data.rows || []).slice().sort((x, y) => new Date(x.created_at) - new Date(y.created_at));
     setCount("waitingCount", Number(data.total || rows.length));
-    $("waitingList").innerHTML = rows.length ? rows.map((x, i) =>
-      '<article class="admin-item" style="--i:'+Math.min(i, 8)+'"><div class="admin-item-main"><span class="adm-avatar is-route" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-road"/></svg></span><div><strong>'+esc(x.pickup)+' → '+esc(x.destination)+'</strong>'+
-      '<span>Rider: '+esc(x.passenger_phone || "unknown")+'</span>'+
-      '<div class="adm-chips"><span class="adm-chip">'+esc(x.vehicle)+'</span><span class="adm-chip">'+esc(money(x.fare))+'</span><span class="adm-chip">'+esc(x.payment)+'</span>'+
-      '<span class="adm-chip'+(minutesSince(x.created_at) >= 5 ? " is-warn" : "")+'">asked '+esc(ago(x.created_at))+'</span></div></div></div>'+
+    $("waitingList").innerHTML = rows.length ? rows.map(x =>
+      '<article class="admin-item desk-ticket" data-since="'+esc(x.created_at)+'">'+
+      '<div class="desk-wait" aria-label="Waiting time"><b>'+esc(waitText(x.created_at))+'</b><small>waiting</small></div>'+
+      '<ol class="desk-route" aria-label="Trip"><li>'+esc(x.pickup)+'</li><li>'+esc(x.destination)+'</li></ol>'+
       '<div class="admin-item-actions"><button type="button" class="secondary-btn" data-find-driver="'+esc(x.id)+'">Find a driver</button></div>'+
+      '<p class="desk-meta">'+esc(x.vehicle)+', '+esc(money(x.fare))+', '+esc(String(x.payment || "").toLowerCase())+'. Rider '+esc(x.passenger_phone || "unknown")+'</p>'+
       '<div class="admin-item-drivers" hidden></div></article>'
-    ).join("") : empty("⌖", "Nobody is waiting", "Ride requests that no driver has taken yet show up here.");
+    ).join("") : empty("No riders are waiting", "When a request goes unanswered it shows up here with a running timer.");
+    tickWaits();
     $("waitingList").querySelectorAll("[data-find-driver]").forEach(button => button.addEventListener("click", () => findDrivers(button.dataset.findDriver, button)));
   }
   async function findDrivers(rideId, button) {
@@ -170,7 +205,7 @@
       if (data.status && data.status !== "searching") { box.innerHTML = '<p class="fine-print">A driver already took this ride.</p>'; return; }
       const list = data.candidates || [];
       box.innerHTML = list.length
-        ? '<ul>'+list.slice(0, 5).map(c => '<li><span><strong>'+esc(c.name || "Driver")+'</strong> · '+esc(c.phone)+' · '+esc(c.distanceKm)+' km away</span><button type="button" class="primary-btn" data-assign="'+esc(c.phone)+'">Assign</button></li>').join("")+'</ul><p class="fine-print">Closest and best-rated drivers first.</p>'
+        ? '<ul>'+list.slice(0, 5).map(c => '<li><span><strong>'+esc(c.name || "Driver")+'</strong>, '+esc(c.distanceKm)+' km away. '+esc(c.phone)+'</span><button type="button" class="primary-btn" data-assign="'+esc(c.phone)+'">Assign</button></li>').join("")+'</ul><p class="fine-print">Closest and best-rated drivers first.</p>'
         : '<p class="fine-print">No free, approved driver is online within 12 km right now.</p>';
       box.querySelectorAll("[data-assign]").forEach(assign => assign.addEventListener("click", async () => {
         box.querySelectorAll("[data-assign]").forEach(b => { b.disabled = true; });
@@ -178,7 +213,7 @@
         try {
           await send("/api/admin/rides/" + encodeURIComponent(rideId) + "/assign", "POST", { driverPhone: assign.dataset.assign });
           box.innerHTML = '<p class="fine-print">Assigned to ' + esc(assign.dataset.assign) + '. The driver can now pick up the rider.</p>';
-          setTimeout(refreshAll, 1500);
+          setTimeout(async () => { await retire(button.closest(".admin-item")); refreshAll(); }, 1200);
         } catch (error) { box.innerHTML = '<div class="admin-ops-error">'+esc(error.message)+'</div>'; }
       }));
     } catch (error) { box.innerHTML = '<div class="admin-ops-error">'+esc(error.message)+'</div>'; }
@@ -189,8 +224,8 @@
     revenue: {
       el: () => $("revenueChart"), table: () => $("revenueTable"),
       keys: [
-        { key: "driverEarning", label: "Driver earnings", color: "var(--adm-s-earning)" },
-        { key: "commission", label: "GoRide commission", color: "var(--adm-s-commission)" }
+        { key: "driverEarning", label: "Driver earnings", color: "var(--desk-s-earning)" },
+        { key: "commission", label: "GoRide commission", color: "var(--desk-s-commission)" }
       ],
       totalLabel: "Gross fares", format: money, axis: v => compact.format(v), average: true,
       emptyText: "No completed trips in this period", noun: "revenue"
@@ -198,9 +233,9 @@
     rides: {
       el: () => $("rideChart"), table: () => $("rideTable"),
       keys: [
-        { key: "completed", label: "Completed", color: "var(--adm-s-completed)" },
-        { key: "open", label: "Still open", color: "var(--adm-s-open)" },
-        { key: "cancelled", label: "Cancelled or declined", color: "var(--adm-s-cancelled)" }
+        { key: "completed", label: "Completed", color: "var(--desk-s-completed)" },
+        { key: "open", label: "Still open", color: "var(--desk-s-open)" },
+        { key: "cancelled", label: "Cancelled or declined", color: "var(--desk-s-cancelled)" }
       ],
       totalLabel: "Requests", format: v => Number(v).toLocaleString(), axis: v => compact.format(v), integer: true,
       emptyText: "No ride requests in this period", noun: "ride requests"
@@ -326,14 +361,17 @@
 
   function renderTrends(animate) {
     const data = state.trends || [];
-    const fare = data.reduce((a, d) => a + d.fare, 0), commission = data.reduce((a, d) => a + d.commission, 0);
-    const requested = data.reduce((a, d) => a + d.requested, 0), completed = data.reduce((a, d) => a + d.completed, 0);
-    animateNumber($("admRevTotal"), fare, money);
-    animateNumber($("admRevCommission"), commission, money);
-    animateNumber($("admRevAvg"), data.length ? fare / data.length : 0, money);
-    animateNumber($("admRideTotal"), requested);
-    animateNumber($("admRideCompleted"), completed);
-    animateNumber($("admRideRate"), requested ? (completed / requested) * 100 : 0, n => (requested ? Math.round(n) + "%" : "—"));
+    const sum = key => data.reduce((total, d) => total + Number(d[key] || 0), 0);
+    const fare = sum("fare"), commission = sum("commission"), trips = sum("trips");
+    const requested = sum("requested"), completed = sum("completed"), cancelled = sum("cancelled");
+    const span = "the last " + data.length + " days";
+    const n = value => '<b>'+esc(Number(value).toLocaleString("en-IN"))+'</b>';
+    $("admRevSentence").innerHTML = fare
+      ? '<b>'+esc(money(fare))+'</b> in fares from '+n(trips)+' '+plural(trips, "trip", "trips")+' over '+span+'. GoRide kept <b>'+esc(money(commission))+'</b>.'
+      : 'No trips were completed over '+span+'.';
+    $("admRideSentence").innerHTML = requested
+      ? n(requested)+' '+plural(requested, "ride", "rides")+' requested over '+span+'. '+n(completed)+' completed (<b>'+Math.round(completed / requested * 100)+'%</b>), '+n(cancelled)+' cancelled or declined.'
+      : 'Nobody requested a ride over '+span+'.';
     renderChart(charts.revenue, data, animate);
     renderChart(charts.rides, data, animate);
   }
@@ -375,17 +413,17 @@
     const head = $("adminOpsHead"), body = $("adminOpsRows");
     if (state.section === "users") {
       head.innerHTML = "<tr><th>Name</th><th>Contact</th><th>Type</th><th>Joined</th></tr>";
-      body.innerHTML = rows.length ? rows.map(x => '<tr><td><strong>'+esc(x.name)+'</strong></td><td>'+esc(x.phone)+'<small>'+esc(x.email || "")+'</small></td><td><span class="application-status role-'+esc(x.role)+'">'+esc(roleLabel[x.role] || x.role)+'</span></td><td>'+esc(date(x.created_at))+'</td></tr>').join("") : '<tr><td colspan="4">Nobody matches.</td></tr>';
+      body.innerHTML = rows.length ? rows.map(x => '<tr><td><strong>'+esc(x.name)+'</strong></td><td>'+esc(x.phone)+'<small>'+esc(x.email || "")+'</small></td><td>'+esc(roleLabel[x.role] || x.role)+'</td><td>'+esc(date(x.created_at))+'</td></tr>').join("") : '<tr><td colspan="4">Nobody matches.</td></tr>';
     } else if (state.section === "rides") {
       head.innerHTML = "<tr><th>Trip</th><th>People</th><th>Status</th><th>Fare</th><th>When</th></tr>";
-      body.innerHTML = rows.length ? rows.map(x => '<tr><td><strong>'+esc(x.pickup)+'</strong><small>to '+esc(x.destination)+' · '+esc(x.vehicle)+'</small></td><td>'+esc(x.passenger_phone || "Rider unknown")+'<small>Driver: '+esc(x.driver_phone || "none yet")+'</small></td><td><span class="application-status ride-'+esc(x.status)+'">'+esc(rideLabel[x.status] || words(x.status))+'</span>'+(x.rating ? '<small>★ '+esc(x.rating)+'</small>' : "")+'</td><td>'+esc(money(x.fare))+'<small>'+esc(x.payment)+'</small></td><td>'+esc(date(x.created_at))+'</td></tr>').join("") : '<tr><td colspan="5">No rides match.</td></tr>';
+      body.innerHTML = rows.length ? rows.map(x => '<tr><td><strong>'+esc(x.pickup)+'</strong><small>to '+esc(x.destination)+', '+esc(x.vehicle)+'</small></td><td>'+esc(x.passenger_phone || "Rider unknown")+'<small>Driver: '+esc(x.driver_phone || "none yet")+'</small></td><td>'+statusTag(x.status, rideLabel[x.status] || words(x.status))+''+(x.rating ? '<small>★ '+esc(x.rating)+'</small>' : "")+'</td><td>'+esc(money(x.fare))+'<small>'+esc(x.payment)+'</small></td><td>'+esc(date(x.created_at))+'</td></tr>').join("") : '<tr><td colspan="5">No rides match.</td></tr>';
     } else if (state.section === "applications") {
       head.innerHTML = "<tr><th>Driver</th><th>Vehicle</th><th>Status</th><th>Decision</th></tr>";
-      body.innerHTML = rows.length ? rows.map(x => '<tr><td><strong>'+esc(x.name)+'</strong><small>'+esc(x.phone)+'</small></td><td>'+esc(x.vehicle)+'<small>'+esc(x.vehicle_number || "No number plate")+'</small><small>Licence: '+esc(x.license || "not given")+'</small></td><td><span class="application-status status-'+esc(x.status)+'">'+esc(appLabel[x.status] || words(x.status))+'</span><small>'+esc(x.admin_note || "")+'</small></td><td><div class="admin-item-actions">'+(x.status === "approved" ? "" : '<button class="secondary-btn" data-app-action="approved" data-app-id="'+esc(x.id)+'">Approve</button>')+(["rejected","suspended"].includes(x.status) ? "" : '<button class="secondary-btn" data-app-action="rejected" data-app-id="'+esc(x.id)+'">Reject</button>')+'</div></td></tr>').join("") : '<tr><td colspan="4">No driver applications match.</td></tr>';
+      body.innerHTML = rows.length ? rows.map(x => '<tr><td><strong>'+esc(x.name)+'</strong><small>'+esc(x.phone)+'</small></td><td>'+esc(x.vehicle)+'<small>'+esc(x.vehicle_number || "No number plate")+'</small><small>Licence: '+esc(x.license || "not given")+'</small></td><td>'+statusTag(x.status, appLabel[x.status] || words(x.status))+'<small>'+esc(x.admin_note || "")+'</small></td><td><div class="admin-item-actions">'+(x.status === "approved" ? "" : '<button class="secondary-btn" data-app-action="approved" data-app-id="'+esc(x.id)+'">Approve</button>')+(["rejected","suspended"].includes(x.status) ? "" : '<button class="secondary-btn" data-app-action="rejected" data-app-id="'+esc(x.id)+'">Reject</button>')+'</div></td></tr>').join("") : '<tr><td colspan="4">No driver applications match.</td></tr>';
       bindReview(body);
     } else {
       head.innerHTML = "<tr><th>What</th><th>Change</th><th>Note</th><th>When</th></tr>";
-      body.innerHTML = rows.length ? rows.map(x => '<tr><td>'+esc(words(x.category))+'<small>'+esc(x.record_id)+'</small></td><td><span class="application-status">'+esc(words(x.action))+'</span></td><td>'+esc(x.note || "—")+'<small>By: '+esc(x.actor || "System")+'</small></td><td>'+esc(date(x.created_at))+'</td></tr>').join("") : '<tr><td colspan="4">No history yet.</td></tr>';
+      body.innerHTML = rows.length ? rows.map(x => '<tr><td>'+esc(words(x.category))+'<small>'+esc(x.record_id)+'</small></td><td>'+esc(words(x.action))+'</td><td>'+esc(x.note || "—")+'<small>By: '+esc(x.actor || "System")+'</small></td><td>'+esc(date(x.created_at))+'</td></tr>').join("") : '<tr><td colspan="4">No history yet.</td></tr>';
     }
     body.classList.remove("is-fresh"); void body.offsetWidth; body.classList.add("is-fresh");
   }
@@ -405,7 +443,7 @@
     try {
       // Charts are extra: if they fail, the queues and records still load.
       await Promise.all([loadApprovals(), loadWaiting(), loadRecords(), loadTrends(!state.trends).catch(chartError)]);
-      $("adminOpsUpdated").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      $("adminOpsUpdated").textContent = "Updated " + clock(Date.now());
     } catch (error) {
       setError(error.message || "Could not load admin data.");
       $("adminOpsUpdated").textContent = "Data unavailable";
@@ -432,7 +470,7 @@
   setFilters();
 
   /* Highlight the top-bar link for the section on screen. */
-  const navLinks = [...document.querySelectorAll(".adm-nav a")];
+  const navLinks = [...document.querySelectorAll(".desk-nav a")];
   if (navLinks.length && "IntersectionObserver" in window) {
     const seen = new Map();
     const spy = new IntersectionObserver(entries => {
@@ -446,8 +484,10 @@
   let started = false, timer;
   function start() {
     if (started) return; started = true;
-    greet();
     refreshAll();
+    // Wait clocks on rider tickets tick every second; the Nepal-time clock follows.
+    tickClock();
+    setInterval(() => { tickWaits(); if (new Date().getSeconds() === 0) tickClock(); }, 1000);
     // Keep the two queues fresh while the page is open, without hammering the database.
     timer = setInterval(() => { if (document.visibilityState === "visible") refreshAll(); }, 30000);
   }

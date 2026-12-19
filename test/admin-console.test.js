@@ -99,3 +99,16 @@ test("charts have a legend, a table view and keyboard reading", () => {
   assert.match(page, /href="\/admin\.css"/);
   assert.match(read("public/admin.css"), /prefers-reduced-motion: reduce/);
 });
+
+test("admin type is self-hosted Barlow and plates render from the vehicle number", () => {
+  const css = read("public/admin.css");
+  for (const file of ["barlow-latin-400-normal", "barlow-condensed-latin-700-normal"]) {
+    assert.match(css, new RegExp("/fonts/barlow/" + file + "\\.woff2"));
+    assert.ok(fs.existsSync(path.join(__dirname, "..", "public/fonts/barlow", file + ".woff2")), file + " is shipped");
+  }
+  assert.ok(fs.existsSync(path.join(__dirname, "..", "public/fonts/barlow/OFL.txt")), "font licence ships with the fonts");
+  assert.match(server, /"\.woff2": "font\/woff2"/);
+  assert.doesNotMatch(page, /fonts\.googleapis\.com/);
+  assert.match(admin, /function plate\(number\)/);
+  assert.match(admin, /aria-label="Number plate '\+esc\(raw\)/);
+});

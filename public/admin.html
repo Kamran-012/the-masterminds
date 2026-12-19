@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#03152F">
+  <meta name="theme-color" content="#E8ECE9">
   <meta name="color-scheme" content="light">
   <meta name="robots" content="noindex,nofollow">
   <meta name="description" content="GoRide operations console for managing drivers, rides and city mobility."><title>GoRide — Admin</title>
@@ -13,10 +13,8 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" crossorigin="anonymous">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <link rel="preload" href="/fonts/barlow/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/barlow/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/ui.css">
   <link rel="stylesheet" href="/admin.css">
   <style>
@@ -48,15 +46,15 @@
       <div id="adminLoginMessage" role="status" aria-live="polite"></div>
     </form>
   </section>
-  <header class="topbar adm-topbar">
-    <a class="brand" href="#" aria-label="GoRide admin home"><img class="brand-wordmark" src="/brand/goride-wordmark.svg" alt="GoRiDE" width="122" height="30"><small class="brand-sub">Admin</small></a>
-    <nav class="adm-nav" aria-label="Admin sections">
-      <a href="#adminOverview">Overview</a>
-      <a href="#adminInsights">Insights</a>
-      <a href="#adminQueues">Queues</a>
+  <header class="topbar desk-top">
+    <a class="brand" href="#adminOverview" aria-label="GoRide admin, back to top"><img class="brand-wordmark" src="/brand/goride-wordmark.svg" alt="GoRiDE" width="122" height="30"><small class="brand-sub">Admin</small></a>
+    <p class="desk-time" aria-live="off"><span>Biratnagar</span> <time id="admClock">--:--</time></p>
+    <nav class="desk-nav" aria-label="Admin sections">
+      <a href="#adminQueues">Waiting</a>
+      <a href="#adminInsights">Fares and rides</a>
       <a href="#adminRecords">Records</a>
     </nav>
-    <div class="topbar-right"><span class="prototype-pill"><i></i> Postgres mode</span><a class="secondary-btn" href="/call.html" target="_blank" rel="noopener">Phone bookings</a><a class="secondary-btn" href="/" target="_blank" rel="noopener">Open rider app</a><button class="secondary-btn" id="signOutBtn" type="button">Sign out</button><button class="avatar" id="profileBtn" aria-label="Profile">Go</button></div>
+    <div class="topbar-right"><span class="prototype-pill"><i></i> Postgres mode</span><a class="secondary-btn" href="/call.html" target="_blank" rel="noopener">Phone bookings</a><a class="secondary-btn" href="/" target="_blank" rel="noopener">Rider app</a><button class="secondary-btn" id="signOutBtn" type="button">Sign out</button><button class="avatar" id="profileBtn" aria-label="Profile">Go</button></div>
   </header>
 
   <main class="shell">
@@ -128,108 +126,70 @@
     </section>
 
     <section id="adminView" class="view">
-      <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-        <symbol id="i-approve" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></symbol>
-        <symbol id="i-wait" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
-        <symbol id="i-road" viewBox="0 0 24 24"><path d="M5 17h14M6 17l1.5-6.5A2 2 0 0 1 9.4 9h5.2a2 2 0 0 1 1.9 1.5L18 17"/><circle cx="8" cy="17" r="2"/><circle cx="16" cy="17" r="2"/></symbol>
-        <symbol id="i-done" viewBox="0 0 24 24"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1"/><path d="m22 4-10 10-3-3"/></symbol>
-        <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></symbol>
-        <symbol id="i-revenue" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></symbol>
-        <symbol id="i-rides" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16"/></symbol>
-      </svg>
-
-      <section class="adm-hero admin-today adm-reveal" id="adminOverview" style="--d:0">
-        <div class="adm-hero-copy">
-          <p class="adm-kicker"><span class="adm-live-dot" aria-hidden="true"></span> Live operations · Biratnagar</p>
-          <h1 id="admGreeting">Welcome back</h1>
-          <p id="admToday" class="adm-hero-sub">Here is what is happening across GoRide today.</p>
+      <section class="desk-now admin-today" id="adminOverview" aria-labelledby="admHeadline">
+        <div class="desk-now-bar">
+          <p id="admToday" class="desk-date">Today</p>
+          <div class="admin-ops-tools"><span id="adminOpsUpdated" class="admin-ops-updated">Loading live data…</span><button type="button" id="adminOpsRefresh" class="desk-btn">Refresh</button></div>
         </div>
-        <div class="admin-ops-tools adm-hero-tools">
-          <span id="adminOpsUpdated" class="admin-ops-updated">Loading live data…</span>
-          <button type="button" id="adminOpsRefresh" class="adm-refresh"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-refresh"/></svg><span>Refresh</span></button>
-        </div>
+        <h1 class="desk-headline" id="admHeadline">Checking who is waiting…</h1>
+        <div id="adminOpsError" class="admin-ops-error" role="status" aria-live="polite" hidden></div>
+        <ul class="desk-ledger" aria-label="The city right now">
+          <li><a href="#adminRecords" data-jump-section="rides"><b id="opsActiveRides">–</b> rides on the road</a></li>
+          <li><b id="opsOnlineDrivers">–</b> drivers online</li>
+          <li><a href="#adminRecords" data-jump-section="rides" data-jump-status="completed"><b id="opsCompletedRides">–</b> rides completed</a></li>
+          <li><b id="opsFare">–</b> in fares, <span id="opsCommission">–</span> to GoRide</li>
+        </ul>
       </section>
-      <div id="adminOpsError" class="admin-ops-error" role="status" aria-live="polite" hidden></div>
 
-      <div class="admin-ops-metrics admin-glance adm-kpis">
-        <a href="#adminApprovals" class="admin-glance-card adm-kpi is-action adm-reveal" style="--d:1" data-tone="accent"><span class="adm-kpi-icon"><svg class="icon" aria-hidden="true"><use href="#i-approve"/></svg></span><small>Drivers to approve</small><strong id="opsPendingApps" class="is-loading">—</strong><span id="opsAppBreakdown">Waiting for your decision</span><em class="adm-kpi-flag">Needs you</em></a>
-        <a href="#adminWaiting" class="admin-glance-card adm-kpi is-action adm-reveal" style="--d:2" data-tone="amber"><span class="adm-kpi-icon"><svg class="icon" aria-hidden="true"><use href="#i-wait"/></svg></span><small>Riders waiting for a driver</small><strong id="opsSearching" class="is-loading">—</strong><span id="opsRideBreakdown">No driver yet</span><em class="adm-kpi-flag">Needs you</em></a>
-        <a href="#adminRecords" class="admin-glance-card adm-kpi adm-reveal" style="--d:3" data-tone="blue" data-jump-section="rides"><span class="adm-kpi-icon"><svg class="icon" aria-hidden="true"><use href="#i-road"/></svg></span><small>Rides on the road</small><strong id="opsActiveRides" class="is-loading">—</strong><span id="opsOnlineDrivers">— drivers online</span></a>
-        <a href="#adminRecords" class="admin-glance-card adm-kpi adm-reveal" style="--d:4" data-tone="green" data-jump-section="rides" data-jump-status="completed"><span class="adm-kpi-icon"><svg class="icon" aria-hidden="true"><use href="#i-done"/></svg></span><small>Rides completed</small><strong id="opsCompletedRides" class="is-loading">—</strong><span id="opsFare">NPR 0 in fares</span></a>
+      <div class="desk-queues" id="adminQueues">
+        <section class="desk-queue admin-queue" id="adminApprovals" aria-labelledby="admApprovalsTitle">
+          <header class="desk-queue-head"><h2 id="admApprovalsTitle">Drivers to approve</h2><span class="desk-count" id="approvalCount">0</span></header>
+          <p class="admin-queue-help">Check the plate and licence. Approved drivers can go online straight away.</p>
+          <div id="approvalList" class="admin-queue-list" aria-live="polite"><p class="desk-loading">Loading applications…</p></div>
+        </section>
+
+        <section class="desk-queue admin-queue" id="adminWaiting" aria-labelledby="admWaitingTitle">
+          <header class="desk-queue-head"><h2 id="admWaitingTitle">Riders without a driver</h2><span class="desk-count" id="waitingCount">0</span></header>
+          <p class="admin-queue-help">Drivers usually pick these up on their own. If a rider waits more than 5 minutes, assign someone nearby.</p>
+          <div id="waitingList" class="admin-queue-list" aria-live="polite"><p class="desk-loading">Loading requests…</p></div>
+        </section>
       </div>
 
-      <section class="adm-insights" id="adminInsights" aria-labelledby="admInsightsTitle">
-        <div class="adm-section-head adm-reveal" style="--d:5">
-          <div><p class="eyebrow">INSIGHTS</p><h2 id="admInsightsTitle">Revenue and rides</h2></div>
-          <div class="adm-range" role="radiogroup" aria-label="Time range for charts">
+      <section class="desk-insights" id="adminInsights" aria-labelledby="admInsightsTitle">
+        <header class="desk-section-head">
+          <h2 id="admInsightsTitle">Fares and rides</h2>
+          <div class="desk-range" role="radiogroup" aria-label="Show the last">
             <button type="button" role="radio" aria-checked="false" data-range="7">7 days</button>
             <button type="button" role="radio" aria-checked="true" class="active" data-range="14">14 days</button>
             <button type="button" role="radio" aria-checked="false" data-range="30">30 days</button>
             <button type="button" role="radio" aria-checked="false" data-range="90">90 days</button>
           </div>
-        </div>
-        <div class="adm-charts">
-          <section class="panel adm-chart-card adm-reveal" style="--d:6" id="adminRevenue" aria-labelledby="admRevenueTitle">
-            <header class="adm-chart-head">
-              <span class="adm-chart-icon"><svg class="icon" aria-hidden="true"><use href="#i-revenue"/></svg></span>
-              <div>
-                <h3 id="admRevenueTitle">Revenue</h3>
-                <p>Fares from trips completed each day</p>
-              </div>
-            </header>
-            <div class="adm-chart-stats">
-              <div><small>Gross fares</small><strong id="admRevTotal">—</strong></div>
-              <div><small>GoRide commission</small><strong id="admRevCommission">—</strong></div>
-              <div><small>Average per day</small><strong id="admRevAvg">—</strong></div>
-            </div>
+        </header>
+        <div class="desk-charts">
+          <figure class="desk-chart-block" id="adminRevenue">
+            <figcaption><h3>Fares</h3><p id="admRevSentence">Adding up completed trips…</p></figcaption>
             <ul class="adm-legend" aria-hidden="true">
-              <li><i style="--c:var(--adm-s-earning)"></i>Driver earnings</li>
-              <li><i style="--c:var(--adm-s-commission)"></i>GoRide commission</li>
+              <li><i style="--c:var(--desk-s-earning)"></i>Driver earnings</li>
+              <li><i style="--c:var(--desk-s-commission)"></i>GoRide commission</li>
             </ul>
-            <div class="adm-chart" id="revenueChart" aria-live="off"><div class="adm-chart-skeleton"></div></div>
+            <div class="adm-chart" id="revenueChart"></div>
             <details class="adm-table-view"><summary>View as table</summary><div id="revenueTable"></div></details>
-          </section>
-
-          <section class="panel adm-chart-card adm-reveal" style="--d:7" id="adminRideChart" aria-labelledby="admRidesTitle">
-            <header class="adm-chart-head">
-              <span class="adm-chart-icon is-blue"><svg class="icon" aria-hidden="true"><use href="#i-rides"/></svg></span>
-              <div>
-                <h3 id="admRidesTitle">Rides</h3>
-                <p>Ride requests each day, by how they ended</p>
-              </div>
-            </header>
-            <div class="adm-chart-stats">
-              <div><small>Requests</small><strong id="admRideTotal">—</strong></div>
-              <div><small>Completed</small><strong id="admRideCompleted">—</strong></div>
-              <div><small>Completion rate</small><strong id="admRideRate">—</strong></div>
-            </div>
+          </figure>
+          <figure class="desk-chart-block" id="adminRideChart">
+            <figcaption><h3>Ride requests</h3><p id="admRideSentence">Counting requests…</p></figcaption>
             <ul class="adm-legend" aria-hidden="true">
-              <li><i style="--c:var(--adm-s-completed)"></i>Completed</li>
-              <li><i style="--c:var(--adm-s-open)"></i>Still open</li>
-              <li><i style="--c:var(--adm-s-cancelled)"></i>Cancelled or declined</li>
+              <li><i style="--c:var(--desk-s-completed)"></i>Completed</li>
+              <li><i style="--c:var(--desk-s-open)"></i>Still open</li>
+              <li><i style="--c:var(--desk-s-cancelled)"></i>Cancelled or declined</li>
             </ul>
-            <div class="adm-chart" id="rideChart" aria-live="off"><div class="adm-chart-skeleton"></div></div>
+            <div class="adm-chart" id="rideChart"></div>
             <details class="adm-table-view"><summary>View as table</summary><div id="rideTable"></div></details>
-          </section>
+          </figure>
         </div>
       </section>
 
-      <div class="adm-queues" id="adminQueues">
-        <section class="panel admin-queue adm-reveal" style="--d:8" id="adminApprovals">
-          <div class="panel-heading"><div><p class="eyebrow">STEP 1</p><h2>Drivers waiting for approval</h2></div><span class="count-badge" id="approvalCount">0</span></div>
-          <p class="admin-queue-help">Check the licence and vehicle, then approve. Approved drivers can go online and take rides.</p>
-          <div id="approvalList" class="admin-queue-list" aria-live="polite"><div class="adm-skel-item"></div><div class="adm-skel-item"></div></div>
-        </section>
-
-        <section class="panel admin-queue adm-reveal" style="--d:9" id="adminWaiting">
-          <div class="panel-heading"><div><p class="eyebrow">STEP 2</p><h2>Riders waiting for a driver</h2></div><span class="count-badge" id="waitingCount">0</span></div>
-          <p class="admin-queue-help">Most rides are picked up by drivers on their own. If one waits too long, find a nearby driver and assign it.</p>
-          <div id="waitingList" class="admin-queue-list" aria-live="polite"><div class="adm-skel-item"></div><div class="adm-skel-item"></div></div>
-        </section>
-      </div>
-
-      <section class="panel admin-ops-panel adm-reveal" style="--d:10" id="adminRecords">
-        <div class="panel-heading"><div><p class="eyebrow">RECORDS</p><h2>All people and rides</h2></div></div>
+      <section class="desk-records admin-ops-panel" id="adminRecords" aria-labelledby="admRecordsTitle">
+        <header class="desk-section-head"><h2 id="admRecordsTitle">Records</h2></header>
         <div class="admin-ops-toolbar">
           <div class="admin-ops-tabs" role="tablist" aria-label="Records">
             <button type="button" class="active" data-ops-section="users">People</button>
@@ -238,7 +198,7 @@
             <button type="button" data-ops-section="activity">History</button>
           </div>
           <div class="admin-ops-filters">
-            <input id="adminOpsSearch" type="search" placeholder="Search by name, phone or place" aria-label="Search records">
+            <input id="adminOpsSearch" type="search" placeholder="Search name, phone or place" aria-label="Search records">
             <select id="adminOpsStatus" aria-label="Show only">
               <option value="">Show all</option>
             </select>
@@ -250,7 +210,7 @@
             <tbody id="adminOpsRows"><tr><td colspan="4">Loading…</td></tr></tbody>
           </table>
         </div>
-        <div class="admin-ops-footer"><span id="adminOpsCount">—</span><div><button type="button" class="secondary-btn" id="adminOpsPrev" disabled>Previous</button><span id="adminOpsPage">Page 1</span><button type="button" class="secondary-btn" id="adminOpsNext" disabled>Next</button></div></div>
+        <div class="admin-ops-footer"><span id="adminOpsCount">–</span><div><button type="button" class="secondary-btn" id="adminOpsPrev" disabled>Previous</button><span id="adminOpsPage">Page 1</span><button type="button" class="secondary-btn" id="adminOpsNext" disabled>Next</button></div></div>
       </section>
 
       <details class="panel admin-more" id="adminMoreTools">

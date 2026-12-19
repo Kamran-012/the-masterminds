@@ -56,7 +56,8 @@ const types = {
   ".json": "application/json",
   ".svg": "image/svg+xml",
   ".png": "image/png",
-  ".ico": "image/x-icon"
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2"
 };
 
 const pricing = require("./public/ride-pricing");
@@ -3296,7 +3297,7 @@ function serveStatic(req, res, pathname) {
     // picked up at once; images and icons may be cached for a day.
     const ext = path.extname(filePath);
     const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
-    const cacheControl = [".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".gif"].includes(ext) ? "public, max-age=86400" : "no-cache";
+    const cacheControl = [".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".gif", ".woff2"].includes(ext) ? "public, max-age=86400" : "no-cache";
     const headers = { "Content-Type": types[ext] || "application/octet-stream", "Cache-Control": cacheControl, ETag: etag };
     if (req.headers["if-none-match"] === etag) {
       res.writeHead(304, headers);
