@@ -604,6 +604,9 @@ function renderDriverTrip(active) {
       <p><b>Pickup</b> ${escapeHTML(driverPickupLabel(active.pickup))}</p>
       <p><b>Destination</b> ${escapeHTML(active.destination)}</p>
       <p><b>Vehicle</b> ${escapeHTML(active.vehicle)} · <b>Fare</b> ${money(active.fare)}</p>
+      ${active.bookingSource === "phone" && active.passengerPhone
+        ? `<p class="phone-booking-contact"><b>Phone booking passenger contact</b> <a href="tel:${escapeHTML(active.passengerPhone)}">${escapeHTML(active.passengerPhone)}</a></p>`
+        : ""}
       <p class="fine-print">Ride ${escapeHTML(active.id)}</p>
       ${preferenceLabels(active)}
       ${active.pinRequired && !needsPin ? '<p class="pickup-check">A pickup PIN is required after arrival.</p>' : ""}
