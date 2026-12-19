@@ -5,9 +5,18 @@ a confidence score and ranked candidates. It does **not** run the call: reading 
 place back to the caller, asking again and handing over to a person all stay in
 the call system. This endpoint only reports what it understood and how sure it is.
 
-- **Fast and offline.** Answers come from memory (~1–5 ms, plus about 0.3 s once
-  per server instance to build the index). No database, no map API, no model call.
-  It keeps working when Neon is down.
+- **Retrieval-augmented.** For each place mention it retrieves the top ~10
+  candidate places, then an LLM (Gemini, the model the repo already uses) picks
+  the pickup and destination **only from those candidates** and gives a
+  confidence. See [How it decides](#how-it-decides).
+  - Retrieval reads Postgres (`place_records`, with trigram and pgvector search,
+    plus pickup points learned from finished trips) and falls back to an
+    in-memory index when the database is unavailable.
+  - When `GEMINI_API_KEY` is missing, the model fails, the model times out
+    (4 s) or `"llm": false` is sent, the rules scorer chooses instead. The answer
+    has the same shape either way, and `method` says which one decided.
+- **Always answers.** Without the database and without the model, it still
+  answers from memory in about 1–5 ms.
 - **Knowledge.** Named OpenStreetMap features in and around Biratnagar from
   `geo/biratnagar-places.json`, plus hand-made local aliases in
   `lib/biratnagar-landmarks.js`. See [Current data](#current-data) for what is
@@ -26,6 +35,7 @@ the call system. This endpoint only reports what it understood and how sure it i
 | `destination` | string | See `pickup`. |
 | `near` | `{ "lat": number, "lng": number }` | Optional. The caller's GPS position or the last confirmed pickup. Places near it rank a little higher. |
 | `limit` | number 1–10 | Optional. Number of candidates per place (default 5). |
+| `llm` | boolean | Optional, default `true`. `false` skips the model and uses the rules scorer only (faster, deterministic). |
 
 Headers:
 
@@ -42,7 +52,9 @@ browser.
 
 ## Response
 
-`200` with JSON:
+`200` with JSON. **Contract stability:** fields are only ever added. The fields
+below keep their names, types and meaning. Clients should ignore fields they do
+not know.
 
 ```jsonc
 {
@@ -74,6 +86,10 @@ browser.
     "reason": "Matched \"rani mandir\"; caller said behind (pachhadi), exact side unknown."
   },
   "fieldHint": "pickup",          // only in single mode, when the caller said "...ma chhu" / "pickup" etc.
+  "method": "llm",               // who chose the final answer: "llm" or "rules"
+  "retrieval": "postgres",       // where the candidates came from: "postgres" or "memory"
+  "llm": { "used": true, "model": "gemini-2.5-flash", "ms": 820, "error": null },
+                                 // error: null | "no_key" | "disabled" | "timeout" | "http_<status>" | "bad_answer"
   "attribution": "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)",
   "data": { "places": 9000, "osmTimestamp": "2026-12-19T..." },
   "tookMs": 1.4
@@ -90,6 +106,11 @@ resolve to the same place.
 
 | Field | Meaning |
 |---|---|
+| `confidence` (v2) | From whoever chose the answer (`chosenBy`), returned as is, low values included. It is never raised to hide doubt. |
+| `chosenBy` | `"llm"` or `"rules"` for this place. |
+| `ruleConfidence` | The rules scorer's confidence for its own best candidate, always present. Useful to compare with the model's. |
+| `candidates[].id` | Stable id: `osm:n123` / `osm:w456` (OpenStreetMap), `curated:traffic-chowk` (hand-made), or `learned:<n>` (pickup point learned from finished trips). |
+| `candidates[].trips` | Learned candidates only: how many finished trips the point is based on. |
 | `status` | `matched`: one place clearly fits. `ambiguous`: two or more different places (over 300 m apart) score about the same, or the match is weak. `not_found`: nothing usable. `lat`/`lng`/`name`/`bookingName` are `null`, except when only a ward was given (then the ward centre). |
 | `confidence` | The best candidate's score, lowered when a different place scores close to it, when the coordinate is only an estimate, or when a reference place is far from the result. |
 | `lat`, `lng`, `radiusM` | Best estimate. With a relation ("pachhadi", "najik"), the coordinate is the reference place itself and `radiusM` is wider, because the side is unknown. |
@@ -115,6 +136,71 @@ resolve to the same place.
 | `matched` 0.5–0.8, or `ambiguous` | Offer the top 2–3 `candidates[].label` and let the caller choose, or ask for a nearby landmark or ward. |
 | `not_found`, or confidence < 0.5 after asking again | Hand over to a person. |
 | `relation` present | The pin is the reference place; the driver may need to call. Pass `relation.word` along to the driver. |
+
+## How it decides
+
+1. **Mentions.** Rules split the utterance into pickup and destination mentions
+   and pull out relation words and ward numbers (see "What it understands").
+2. **Retrieve ~10 candidates per mention.** Matching runs on phonetic keys, so
+   spelling, ASR and Nepali/Maithili variants of one name look alike.
+   - Postgres `place_records`: trigram similarity (`pg_trgm`) on the keys,
+     unioned with nearest neighbours (`pgvector`, cosine distance) on a 256-dim
+     embedding. The embedding hashes character 2- and 3-grams of the keys: it
+     needs no model or network, and it is lexical, not semantic. Type words and
+     common translations ("aankha" = eye) are normalised before embedding.
+   - `place_learned`: phrases riders used, with where the driver actually picked
+     them up. Points close together are grouped and returned as one `learned:`
+     candidate with a trip count.
+   - The candidates are re-scored by the rules scorer.
+   - When Postgres or its tables are not available, the same scorer runs over
+     the in-memory index.
+3. **Choose.** Gemini receives the utterance and the numbered candidate lists
+   (name, Devanagari name, category, ward, nearby landmark, rules score). It must
+   answer with candidate ids from those lists (or none) and a confidence for
+   each. Any id that is not in the list is rejected and the rules choice is used.
+   Only the caller's place words and public map data are sent, never the phone
+   number or name.
+4. **Learn.** When a trip is completed, the phrase the rider used for the pickup
+   is saved with the point where the driver started the trip. The point comes
+   from the driver's GPS when the trip starts, kept only if it is fresh (under
+   2 min) and within 3 km of the booked pickup. No phone numbers are saved. Phone
+   bookings can pass the caller's own words as `pickupPhrase` to
+   `/api/voice/bookings`, so learning uses them rather than the resolved name.
+
+### `POST /api/places/learn` (call system or admin tooling)
+
+Saves one confirmed pickup point by hand, for example after an operator confirms
+it with the caller. It requires `Authorization: Bearer <VOICE_BOOKING_WEBHOOK_SECRET>`.
+
+```json
+{ "phrase": "Rani Mandir pachhadi", "lat": 26.4183, "lng": 87.2679, "rideId": "R123" }
+```
+
+Returns `200 { "ok": true, "id": 42 }`.
+
+| Status | When |
+|---|---|
+| `400` | Missing phrase or coordinates outside Biratnagar. |
+| `401` | No valid token. |
+| `503` | Database unavailable. |
+
+### Database setup
+
+Migration `db/migrations/033_place_rag.sql` creates `place_records` and
+`place_learned`, and `rides.pickup_phrase`, `rides.actual_pickup_lat` and
+`rides.actual_pickup_lng`. It enables `pg_trgm`, and `vector` where the server
+offers it (Neon does; without it the embedding column is skipped and trigram
+search still works).
+
+Migrations run automatically when the server starts, so **merging to `main`
+applies this one to the live Goride Neon database.** Vercel preview deployments
+have no `DATABASE_URL` and touch no database. Then load the places:
+
+```
+DATABASE_URL=... npm run places:sync    # upserts geo/biratnagar-places.json + curated aliases
+```
+
+Until `places:sync` has run, retrieval uses the in-memory index (`"retrieval": "memory"`).
 
 ## Booking with the result
 
