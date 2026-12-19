@@ -312,6 +312,9 @@
     document.querySelectorAll(".pai-tab").forEach(t => { const on = t.dataset.pane === id; t.classList.toggle("is-active", on); t.setAttribute("aria-selected", String(on)); });
     document.querySelectorAll(".pai-pane").forEach(p => { p.hidden = p.id !== id; });
   }
+  // Links from the main app open a tab directly: /place-ai.html#sms or #test.
+  const tabFromHash = { "#sms": "paneSms", "#test": "paneTest" }[location.hash];
+  if (tabFromHash) selectTab(tabFromHash);
 
   /* ---------------------------- test set ----------------------------- */
   let cases = [];

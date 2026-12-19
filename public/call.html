@@ -5,27 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>GoRide Call · book a ride by phone call</title>
   <meta name="description" content="Call GoRide and say where you're going in Nepali, Maithili or English. GoRide reads the trip and fare back and books when you say yes.">
-  <meta name="theme-color" content="#0f1b2d">
+  <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Mukta:wght@500;700&display=swap">
   <link rel="stylesheet" href="/ui.css">
+  <link rel="stylesheet" href="/feature-shell.css">
   <link rel="stylesheet" href="/call-desk.css">
 </head>
 <body class="cd">
-  <header class="cd-top">
-    <a href="/" aria-label="GoRide home"><img src="/brand/goride-wordmark-white.svg" alt="GoRide" height="22"></a>
-    <span class="cd-tag">Call booking</span>
-    <nav class="cd-modes" aria-label="Mode">
+  <header class="cinema-nav gr-feature-bar cd-top">
+    <a class="cinema-brand" href="/" aria-label="GoRide home"><img class="brand-wordmark" src="/brand/goride-wordmark.svg" alt="GoRide" width="122" height="30"></a>
+    <span class="gr-feature-tag">Call booking</span>
+    <nav class="gr-seg cd-modes" aria-label="Mode">
       <button type="button" class="cd-mode is-active" data-mode="practice" aria-pressed="true">Practice</button>
       <button type="button" class="cd-mode" data-mode="live" aria-pressed="false">Live call desk</button>
     </nav>
+    <a class="gr-back" href="/">Back to GoRide</a>
   </header>
 
   <main class="cd-main">
     <section class="cd-panel">
       <h1 class="cd-title">Call GoRide. Say where you're going.</h1>
+      <p class="cd-ne" lang="ne">फोन गर्नुहोस्, कहाँ जाने भन्नुहोस्। हामी भाडा सुनाएर बुक गर्छौं।</p>
       <p class="cd-lede" id="modeNote">Practice: talk to GoRide as a caller would. It answers out loud and books nothing.</p>
 
       <div class="cd-setup">

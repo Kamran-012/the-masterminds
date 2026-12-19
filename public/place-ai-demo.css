@@ -1,4 +1,5 @@
-/* GoRide Place AI demo page (public/place-ai.html). Uses the tokens in ui.css. */
+/* GoRide Place AI demo page (public/place-ai.html). Uses the tokens in ui.css and the shared
+   header, switch and two-language labels in feature-shell.css. */
 html, body.pai { height: 100%; margin: 0; }
 body.pai {
   font-family: var(--gr-font);
@@ -10,23 +11,7 @@ body.pai {
 .pai [hidden] { display: none !important; }
 .pai-ne, .pai :lang(ne) { font-family: "Mukta", var(--gr-font); }
 
-/* top bar */
-.pai-top {
-  display: flex; align-items: center; gap: 12px;
-  padding: 10px 18px; background: var(--gr-ink); color: #fff;
-  padding-top: max(10px, env(safe-area-inset-top));
-}
-.pai-brand img { display: block; }
-.pai-top-tag {
-  font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
-  padding: 4px 9px; border-radius: var(--gr-radius-pill); background: var(--gr-accent); color: #fff;
-}
-.pai-tabs { margin-left: auto; display: flex; gap: 4px; background: rgba(255,255,255,.08); padding: 3px; border-radius: var(--gr-radius-pill); }
-.pai-tab {
-  font: 600 14px var(--gr-font); color: rgba(255,255,255,.78); background: none; border: 0;
-  padding: 7px 14px; border-radius: var(--gr-radius-pill); cursor: pointer;
-}
-.pai-tab.is-active { background: #fff; color: var(--gr-ink); }
+/* top bar: the white GoRide app bar and switch from feature-shell.css */
 .pai-tab:focus-visible, .pai button:focus-visible, .pai textarea:focus-visible, .pai select:focus-visible { outline: 3px solid var(--gr-focus); outline-offset: 2px; }
 
 /* layout */
@@ -64,8 +49,8 @@ body.pai {
 .pai-voice-note { margin: 6px 4px 0; font-size: 13px; color: var(--gr-muted); min-height: 0; }
 .pai-voice-note:empty { display: none; }
 .pai-go {
-  margin-left: auto; font: 700 15px var(--gr-font); color: var(--gr-on-accent); background: var(--gr-accent);
-  border: 0; border-radius: var(--gr-radius-pill); padding: 11px 20px; cursor: pointer;
+  margin-left: auto; font: 600 var(--gr-text-base)/1.2 var(--gr-font); color: var(--gr-on-accent); background: var(--gr-accent);
+  border: 0; border-radius: var(--gr-radius); min-height: var(--gr-tap); padding: 0 var(--gr-space-5); cursor: pointer;
   transition: background var(--gr-ease), transform var(--gr-ease);
 }
 .pai-go:hover { background: var(--gr-accent-hover); }
@@ -200,7 +185,6 @@ body.pai {
   .pai-map-wrap { grid-row: 1; min-height: 42vh; }
   .pai-panel { grid-row: 2; border-right: 0; overflow: visible; }
   .pai-title { font-size: 22px; }
-  .pai-top-tag { display: none; }
   .pai-legend { bottom: 8px; left: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,0 +1,122 @@
+/*
+ * GoRide feature pages: the shared pieces that make call booking, Place AI, SMS,
+ * password reset and any new feature look like the main app (the-masterminds.vercel.app).
+ * Load it after ui.css. It adds no new colours or fonts: every value comes from the
+ * ui.css tokens, and each component copies an existing main-app component.
+ *
+ * How to use on a new page:
+ *   1. <link rel="stylesheet" href="/ui.css"> then <link rel="stylesheet" href="/feature-shell.css">
+ *   2. Header: <header class="cinema-nav gr-feature-bar"> with the dark wordmark, a
+ *      <span class="gr-feature-tag">, an optional <nav class="gr-seg"> and <a class="gr-back" href="/">.
+ *   3. Body: <main class="gr-page"> with .gr-card panels, .primary-btn / .secondary-btn buttons,
+ *      and <span class="gr-bi">English <span lang="ne">नेपाली</span></span> for two-language labels.
+ */
+
+/* ------------------------------------------------------------- app bar */
+/* Same white bar as the main app (.cinema-nav in ui.css), allowed to wrap on phones. */
+.gr-feature-bar {
+  height: auto; min-height: 64px; flex-wrap: wrap;
+  row-gap: var(--gr-space-2);
+  padding-top: max(var(--gr-space-2), env(safe-area-inset-top));
+  padding-bottom: var(--gr-space-2);
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+.gr-feature-bar .cinema-brand img { display: block; }
+.gr-feature-tag {
+  display: inline-flex; align-items: center; min-height: 26px;
+  padding: 0 var(--gr-space-3); border-radius: var(--gr-radius-pill);
+  background: var(--gr-accent-soft); color: var(--gr-accent);
+  font: 700 var(--gr-text-xs)/1 var(--gr-font); letter-spacing: .04em; text-transform: uppercase;
+  white-space: nowrap;
+}
+.gr-feature-bar .gr-seg { margin-left: auto; }
+.gr-back {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 40px; padding: 0 var(--gr-space-3);
+  border-radius: var(--gr-radius-sm);
+  color: var(--gr-ink-2); font: 600 var(--gr-text-sm) var(--gr-font); text-decoration: none; white-space: nowrap;
+}
+.gr-back:hover { background: var(--gr-surface-3); color: var(--gr-ink); }
+.gr-back::before { content: "←"; font-weight: 700; }
+.gr-back:focus-visible, .gr-seg > button:focus-visible, .gr-way:focus-visible, .settings-menu > a:focus-visible {
+  outline: 3px solid var(--gr-focus); outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  /* Phones: brand, tag and back link on the first row, the switch full width below. */
+  .gr-feature-bar .gr-seg { order: 3; width: 100%; margin-left: 0; }
+  .gr-feature-bar .gr-seg > button { flex: 1; }
+  .gr-feature-bar .gr-back { margin-left: auto; }
+}
+
+/* ------------------------------------------------------ segmented switch */
+/* Same look as the Passenger / Driver switch (.role-tabs in ui.css). Works with
+   .is-active, .active, aria-selected or aria-pressed, so page scripts need no change. */
+.gr-seg {
+  display: inline-flex; gap: 2px; padding: 3px;
+  border: 1px solid var(--gr-line); border-radius: var(--gr-radius);
+  background: var(--gr-surface-3);
+}
+.gr-seg > button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 38px; padding: 0 var(--gr-space-4);
+  border: 0; border-radius: 9px;
+  background: transparent; color: var(--gr-ink-2);
+  font: 600 var(--gr-text-sm) var(--gr-font); cursor: pointer; white-space: nowrap;
+  transition: background-color var(--gr-ease), color var(--gr-ease);
+}
+.gr-seg > button:hover { color: var(--gr-ink); background: rgba(255, 255, 255, .6); }
+.gr-seg > button:is(.is-active, .active, [aria-selected="true"], [aria-pressed="true"]) {
+  background: var(--gr-surface); color: var(--gr-ink); box-shadow: var(--gr-shadow-sm);
+}
+
+/* ---------------------------------------------------------- page + cards */
+.gr-page { max-width: 1100px; margin: 0 auto; padding: var(--gr-space-5) var(--gr-space-4) var(--gr-space-10); }
+.gr-card {
+  padding: var(--gr-space-5);
+  border: 1px solid var(--gr-line); border-radius: var(--gr-radius-lg);
+  background: var(--gr-surface); box-shadow: none;
+}
+
+/* --------------------------------------------------- two-language labels */
+/* Nepali and Maithili text uses Mukta (load it with the page's Google Fonts link). */
+:lang(ne), :lang(mai), .gr-ne { font-family: "Mukta", var(--gr-font); }
+.gr-bi { display: inline-grid; gap: 1px; line-height: 1.25; }
+.gr-bi > [lang] { color: var(--gr-muted); font-size: .9em; font-weight: 500; }
+
+/* ------------------------------------- "More ways to book" on the main app */
+/* Link cards in the style of the "Why ride with GoRide" cards (.cinema-benefits in rider.css). */
+.gr-ways { margin-top: var(--gr-space-8); scroll-margin-top: 80px; }
+.gr-ways > h2 { margin: 0 0 var(--gr-space-1); font-size: var(--gr-text-xl); }
+.gr-ways > p { margin: 0 0 var(--gr-space-5); color: var(--gr-muted); font-size: var(--gr-text-sm); }
+.gr-ways-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--gr-space-3); }
+.gr-way {
+  display: flex; align-items: flex-start; gap: var(--gr-space-3);
+  padding: var(--gr-space-4); border: 1px solid var(--gr-line); border-radius: var(--gr-radius);
+  background: var(--gr-surface); color: var(--gr-ink); text-decoration: none;
+  transition: border-color var(--gr-ease), background-color var(--gr-ease);
+}
+.gr-way:hover { border-color: var(--gr-line-strong); background: var(--gr-surface-2); }
+.gr-way > b {
+  display: inline-grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px;
+  border-radius: var(--gr-radius-sm); background: var(--gr-accent-soft); color: var(--gr-accent);
+}
+.gr-way > b svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gr-way > span { display: grid; gap: 2px; flex: 1; }
+.gr-way strong { font-size: var(--gr-text-base); font-weight: 650; }
+.gr-way small { color: var(--gr-muted); font-size: var(--gr-text-sm); line-height: 1.4; }
+.gr-way [lang] { color: var(--gr-ink-2); font-size: var(--gr-text-sm); font-weight: 500; }
+.gr-way > i { margin-left: auto; align-self: center; color: var(--gr-muted); font-style: normal; font-weight: 700; }
+.gr-way:hover > i { color: var(--gr-accent); }
+
+/* Settings menu links: same rows as the menu's buttons (.settings-menu > button in ui.css). */
+.settings-menu > a {
+  display: flex; align-items: center; gap: var(--gr-space-3);
+  width: 100%; box-sizing: border-box; min-height: 48px; padding: var(--gr-space-2) var(--gr-space-3);
+  border-radius: var(--gr-radius-sm);
+  color: var(--gr-ink); font: 500 var(--gr-text-base)/1.3 var(--gr-font); text-decoration: none;
+}
+.settings-menu > a:hover { background: var(--gr-surface-2); }
+.settings-menu > a > span { display: grid; flex: 1; gap: 1px; }
+.settings-menu > a b { font-weight: 600; color: var(--gr-ink); }
+.settings-menu > a small { color: var(--gr-muted); font-size: var(--gr-text-xs); font-weight: 400; }
+.settings-menu > a .icon { color: var(--gr-ink-2); }

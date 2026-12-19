@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>GoRide Place AI · understands how Biratnagar talks</title>
   <meta name="description" content="Type or say a Biratnagar ride request in Nepali, Maithili, Hindi or English and watch GoRide's place AI find the pickup and drop.">
-  <meta name="theme-color" content="#0f1b2d">
+  <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" crossorigin="anonymous">
@@ -13,17 +13,19 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Mukta:wght@500;700&display=swap">
   <link rel="stylesheet" href="/ui.css">
+  <link rel="stylesheet" href="/feature-shell.css">
   <link rel="stylesheet" href="/place-ai-demo.css">
 </head>
 <body class="pai">
-  <header class="pai-top">
-    <a class="pai-brand" href="/" aria-label="GoRide home"><img src="/brand/goride-wordmark-white.svg" alt="GoRide" height="22"></a>
-    <span class="pai-top-tag">Place AI</span>
-    <nav class="pai-tabs" role="tablist" aria-label="Demo sections">
+  <header class="cinema-nav gr-feature-bar pai-top">
+    <a class="cinema-brand pai-brand" href="/" aria-label="GoRide home"><img class="brand-wordmark" src="/brand/goride-wordmark.svg" alt="GoRide" width="122" height="30"></a>
+    <span class="gr-feature-tag pai-top-tag">Place AI</span>
+    <nav class="gr-seg pai-tabs" role="tablist" aria-label="Demo sections">
       <button class="pai-tab is-active" role="tab" aria-selected="true" aria-controls="paneTry" id="tabTry" data-pane="paneTry">Try it</button>
       <button class="pai-tab" role="tab" aria-selected="false" aria-controls="paneSms" id="tabSms" data-pane="paneSms">SMS</button>
       <button class="pai-tab" role="tab" aria-selected="false" aria-controls="paneTest" id="tabTest" data-pane="paneTest">Test set</button>
     </nav>
+    <a class="gr-back" href="/">Back to GoRide</a>
   </header>
 
   <main class="pai-main">
