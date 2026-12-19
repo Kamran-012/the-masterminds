@@ -36,6 +36,7 @@ const sms = require("./lib/sms");
 const voiceAgent = require("./lib/voice-agent");
 const callAgent = require("./lib/call-agent");
 const callStt = require("./lib/call-stt");
+const callLive = require("./lib/call-live");
 
 const PORT = Number(process.env.APP_PORT || process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -2227,6 +2228,89 @@ async function handleCallTranscribe(req, res) {
   }
 }
 
+/* ------------------------ Call booking with Gemini Live ------------------------ */
+
+/** deps for lib/call-live.js: the place AI, the fare, and exact GoRide place names read out as options. */
+async function liveDeps(llm) {
+  const base = callDeps(await placeDatabase(), llm);
+  const index = await placeIndex();
+  const norm = t => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return {
+    ...base,
+    exact: text => {
+      const hit = places.resolve(text, index);
+      return hit && hit.confidence === 1 && norm(hit.place.name) === norm(text) ? hit.place : null;
+    }
+  };
+}
+
+const liveTokenHits = new Map();
+/** POST /api/calls/live/token: a one-use Gemini Live token for the call page (same site only, 3 a minute). */
+async function handleLiveToken(req, res) {
+  try {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
+    if (!isTrustedWrite(req)) return sendJson(res, 403, { error: "Cross-site request rejected." });
+    if (!process.env.GEMINI_API_KEY) return sendJson(res, 503, { error: "Gemini Live is not configured.", fallback: "steps" });
+    if (placeRateExceeded(liveTokenHits, req, 3)) {
+      res.setHeader("Retry-After", "60");
+      return sendJson(res, 429, { error: "Too many Live calls. Please try again shortly.", fallback: "steps" });
+    }
+    const body = await readBody(req);
+    const lang = ["ne", "mai", "en"].includes(body.lang) ? body.lang : "ne";
+    const out = await callLive.createLiveToken();
+    return sendJson(res, 200, { ok: true, ...out, systemInstruction: callLive.systemInstruction(lang), tools: callLive.TOOLS });
+  } catch (err) {
+    if (err.code === "LIVE_BUSY") return sendJson(res, 429, { error: err.message, fallback: "steps" });
+    if (["LIVE_UNAVAILABLE", "LIVE_NOT_CONFIGURED"].includes(err.code)) return sendJson(res, 503, { error: err.message, fallback: "steps" });
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error("live token failed:", err.message);
+    return sendJson(res, status, { error: status === 500 ? "Something went wrong on the server." : err.message });
+  }
+}
+
+/** POST /api/calls/live/quote: Gemini's quote_trip tool. Finds both places and the fare; books nothing. */
+async function handleLiveQuote(req, res) {
+  try {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
+    if (understandLimited(req)) {
+      res.setHeader("Retry-After", "60");
+      return sendJson(res, 429, { error: "Too many lookups. Please try again shortly." });
+    }
+    const body = await readBody(req);
+    const llm = modelLimited(req) ? false : undefined;
+    return sendJson(res, 200, await callLive.quoteTrip(body, await liveDeps(llm)));
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error("live quote failed:", err.message);
+    return sendJson(res, status, { error: status === 500 ? "Something went wrong on the server." : err.message });
+  }
+}
+
+/** POST /api/admin/calls/live-book: Gemini's book_ride tool on the live call desk. Refused unless the caller's
+ * own last words (Gemini's transcription) are a clear yes and both places are still sure. */
+route("POST", "/api/admin/calls/live-book", async ({ body, user }) => {
+  if (user.role !== "admin") throw new HttpError(403, "Only an admin can run the call desk.");
+  let callerPhone;
+  try { callerPhone = sms.normalizeNepalPhone(body.callerPhone); } catch { throw new HttpError(400, "Enter the caller's 10-digit Nepali mobile number."); }
+  const callId = clean(body.callId, 100).replace(/[^\w:.-]/g, "");
+  if (!callId) throw new HttpError(400, "A unique call ID is required.");
+  const check = await callLive.checkBooking(body, clean(body.lastCallerWords, 400), await liveDeps());
+  if (!check.ok) return { ok: false, reason: check.reason };
+  try {
+    const ride = await createPhoneBooking({
+      callId: "live:" + callId, callerPhone, callerName: "Phone caller", callerVerified: true,
+      pickup: check.pickup, destination: check.destination, pickupPhrase: check.pickupPhrase, vehicle: check.vehicle, payment: "Cash"
+    });
+    return { ok: true, rideId: ride.rideId, fare: ride.fare, pickup: ride.pickup, destination: ride.destination, vehicle: ride.vehicle };
+  } catch (error) {
+    if (error instanceof HttpError && [409, 422].includes(error.status)) {
+      console.warn("[call-booking] live booking refused:", error.status);
+      return { ok: false, reason: error.status === 409 ? "active_ride" : "not_bookable" };
+    }
+    throw error;
+  }
+});
+
 function hasVoiceToken(req) {
   const expected = String(process.env.VOICE_BOOKING_WEBHOOK_SECRET || "");
   const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
@@ -2709,6 +2793,8 @@ const requestHandler = async (req, res) => {
   if (pathname === "/api/sms/preview") return handleSmsPreview(req, res);
   if (pathname === "/api/calls/preview") return handleCallPreview(req, res);
   if (pathname === "/api/calls/transcribe") return handleCallTranscribe(req, res);
+  if (pathname === "/api/calls/live/token") return handleLiveToken(req, res);
+  if (pathname === "/api/calls/live/quote") return handleLiveQuote(req, res);
   if (!["/api/voice/bookings", "/api/sms/inbound", ...PHONE_PROVIDER_ROUTES].includes(pathname) && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !isTrustedWrite(req)) {
     return sendJson(res, 403, { error: "Cross-site request rejected." });
   }

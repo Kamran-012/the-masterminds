@@ -6,7 +6,7 @@
 (function () {
   const $ = id => document.getElementById(id);
   const ui = {
-    lang: $("lang"), phone: $("callerPhone"), phoneBox: $("phoneBox"), speak: $("speakOut"), start: $("startBtn"),
+    lang: $("lang"), engine: $("engine"), phone: $("callerPhone"), phoneBox: $("phoneBox"), speak: $("speakOut"), start: $("startBtn"),
     talk: $("talkBtn"), end: $("endBtn"), status: $("status"), typed: $("typed"), sendTyped: $("sendTyped"),
     form: $("typeForm"), log: $("log"), handoff: $("handoff"), handoffWhy: $("handoffWhy"), modeNote: $("modeNote")
   };
@@ -43,6 +43,7 @@
     ui.typed.disabled = !active;
     ui.sendTyped.disabled = !active;
     ui.lang.disabled = active;
+    ui.engine.disabled = active;
     ui.phone.disabled = active;
   }
 
@@ -208,10 +209,163 @@
 
   function finish(keepLog) {
     if (call) call.ended = true;
+    if (call && call.live) call.live.stop();
     call = null;
     controls(false);
     if (window.speechSynthesis) speechSynthesis.cancel();
     if (keepLog) setStatus("Call finished. Press Answer call for the next one.");
+  }
+
+
+  /* ---------------- Gemini Live: Gemini talks with the caller and uses GoRide's tools ---------------- */
+  function b64FromInt16(int16) {
+    const bytes = new Uint8Array(int16.buffer);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  function int16FromB64(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    return new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+  }
+  async function postJson(url, body) {
+    const res = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
+    const out = await res.json().catch(() => ({}));
+    return { res, out };
+  }
+
+  async function startLive(c) {
+    setStatus("Connecting to Gemini Live…");
+    const { res, out: cfg } = await postJson("/api/calls/live/token", { lang: ui.lang.value });
+    if (!res.ok) return false;
+    const { GoogleGenAI, Modality } = await import("https://esm.sh/@google/genai@1");
+    const ai = new GoogleGenAI({ apiKey: cfg.token, httpOptions: { apiVersion: "v1beta" } });
+    const outCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+    const sources = new Set();
+    let playAt = 0, callerText = "", gorideText = "", handOver = null, stopped = false;
+    const live = { lastCallerWords: "", stop: () => {}, sendText: () => {} };
+    c.live = live;
+
+    function play(b64) {
+      const pcm = int16FromB64(b64);
+      const buf = outCtx.createBuffer(1, pcm.length, 24000);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < pcm.length; i += 1) ch[i] = pcm[i] / 32768;
+      const src = outCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(outCtx.destination);
+      playAt = Math.max(playAt, outCtx.currentTime);
+      src.start(playAt);
+      playAt += buf.duration;
+      sources.add(src);
+      src.onended = () => sources.delete(src);
+    }
+    function silence() { sources.forEach(s => { try { s.stop(); } catch {} }); sources.clear(); playAt = 0; }
+
+    async function runTool(fc) {
+      const args = fc.args || {};
+      if (fc.name === "quote_trip") {
+        const { out } = await postJson("/api/calls/live/quote", args);
+        return out;
+      }
+      if (fc.name === "book_ride") {
+        if (mode !== "live") {
+          const { out } = await postJson("/api/calls/live/quote", args);
+          if (!out.ok) return { ok: false, reason: "places_not_sure" };
+          line("goride", "Practice: this would book " + out.pickup.name + " to " + out.destination.name + ", NPR " + out.fare, "Booked R-preview (practice, nothing booked)");
+          return { ok: true, rideId: "R-preview", fare: out.fare, note: "Practice call: nothing was booked." };
+        }
+        const { res: r, out } = await postJson("/api/admin/calls/live-book", { ...args, lastCallerWords: live.lastCallerWords, callId: c.id, callerPhone: ui.phone.value });
+        if (!r.ok) return { ok: false, reason: r.status === 401 || r.status === 403 ? "not_signed_in" : (out.error || "error") };
+        if (out.ok) line("goride", "Booked " + out.pickup + " to " + out.destination + ", NPR " + out.fare, "Booked " + out.rideId);
+        return out;
+      }
+      if (fc.name === "hand_over") {
+        handOver = String(args.reason || "");
+        ui.handoff.hidden = false;
+        ui.handoffWhy.textContent = handOver;
+        return { ok: true, note: "Say a short goodbye; a person is taking the call now." };
+      }
+      return { ok: false, reason: "unknown_tool" };
+    }
+
+    const session = await ai.live.connect({
+      model: cfg.model,
+      config: {
+        responseModalities: [Modality ? Modality.AUDIO : "AUDIO"],
+        systemInstruction: cfg.systemInstruction,
+        tools: cfg.tools,
+        inputAudioTranscription: {},
+        outputAudioTranscription: {}
+      },
+      callbacks: {
+        onmessage: async msg => {
+          const sc = msg.serverContent;
+          if (sc) {
+            if (sc.interrupted) silence();
+            if (sc.inputTranscription && sc.inputTranscription.text) callerText += sc.inputTranscription.text;
+            if (sc.outputTranscription && sc.outputTranscription.text) {
+              if (callerText.trim()) { line("caller", callerText.trim()); live.lastCallerWords = callerText.trim(); callerText = ""; }
+              gorideText += sc.outputTranscription.text;
+            }
+            for (const part of (sc.modelTurn && sc.modelTurn.parts) || []) {
+              if (part.inlineData && part.inlineData.data) play(part.inlineData.data);
+            }
+            if (sc.turnComplete) {
+              if (gorideText.trim()) line("goride", gorideText.trim());
+              gorideText = "";
+              setStatus("Listening… the caller can talk any time.");
+              if (handOver !== null) setTimeout(() => finish(true), Math.max(0, (playAt - outCtx.currentTime) * 1000) + 300);
+            }
+          }
+          if (msg.toolCall && msg.toolCall.functionCalls) {
+            if (callerText.trim()) { line("caller", callerText.trim()); live.lastCallerWords = callerText.trim(); callerText = ""; }
+            const functionResponses = [];
+            for (const fc of msg.toolCall.functionCalls) {
+              let response;
+              try { response = await runTool(fc); } catch { response = { ok: false, reason: "tool_failed" }; }
+              functionResponses.push({ id: fc.id, name: fc.name, response });
+            }
+            if (!stopped) session.sendToolResponse({ functionResponses });
+          }
+        },
+        onerror: e => setStatus("Gemini Live error: " + (e && e.message ? e.message : "connection problem") + ". You can end the call and use Step by step."),
+        onclose: () => { if (!stopped && call === c) { setStatus("Gemini Live closed the call."); finish(true); } }
+      }
+    });
+
+    // Microphone: 16 kHz mono PCM, sent as it is spoken.
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+    const inCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+    const src = inCtx.createMediaStreamSource(stream);
+    const proc = inCtx.createScriptProcessor(2048, 1, 1);
+    proc.onaudioprocess = e => {
+      if (stopped) return;
+      const f = e.inputBuffer.getChannelData(0);
+      const pcm = new Int16Array(f.length);
+      for (let i = 0; i < f.length; i += 1) pcm[i] = Math.max(-32768, Math.min(32767, f[i] * 32768));
+      session.sendRealtimeInput({ audio: { data: b64FromInt16(pcm), mimeType: "audio/pcm;rate=16000" } });
+    };
+    src.connect(proc);
+    proc.connect(inCtx.destination);
+
+    live.sendText = text => session.sendClientContent({ turns: [{ role: "user", parts: [{ text }] }], turnComplete: true });
+    live.stop = () => {
+      if (stopped) return;
+      stopped = true;
+      try { proc.disconnect(); src.disconnect(); } catch {}
+      stream.getTracks().forEach(t => t.stop());
+      silence();
+      inCtx.close();
+      outCtx.close();
+      try { session.close(); } catch {}
+    };
+    ui.talk.disabled = true;
+    session.sendClientContent({ turns: [{ role: "user", parts: [{ text: "(The phone call has just been answered. Greet the caller and ask where they want to go.)" }] }], turnComplete: true });
+    setStatus("Gemini Live is on the call (" + cfg.model + ").");
+    return true;
   }
 
   ui.start.addEventListener("click", async () => {
@@ -223,15 +377,23 @@
     ui.handoff.hidden = true;
     call = { id: "desk-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8), state: null, busy: false, ended: false };
     controls(true);
+    if (ui.engine.value === "live") {
+      const started = await startLive(call).catch(error => { setStatus(error.message); return false; });
+      if (started || !call) return;
+      if (call.live) { call.live.stop(); call.live = null; }
+      setStatus("Gemini Live isn't available right now, so GoRide asks step by step.");
+      ui.engine.value = "steps";
+    }
     await turn("");
   });
   ui.end.addEventListener("click", () => finish(true));
-  ui.talk.addEventListener("click", () => { if (call && !call.busy) autoListen(); });
+  ui.talk.addEventListener("click", () => { if (call && !call.busy && !call.live) autoListen(); });
   ui.form.addEventListener("submit", e => {
     e.preventDefault();
     const text = ui.typed.value.trim();
     if (!text || !call) return;
     ui.typed.value = "";
+    if (call.live) { line("caller", text); call.live.lastCallerWords = text; call.live.sendText(text); return; }
     turn(text);
   });
   if (window.speechSynthesis) speechSynthesis.getVoices();
