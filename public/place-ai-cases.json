@@ -1,0 +1,999 @@
+{
+  "about": "Realistic Biratnagar ride requests for the place AI (/api/places/understand). Each expected value lists names that count as correct (case and spacing ignored). \"handoff\" means the right answer is to pass the caller to a person, because the place is unknown, outside the city or too vague. null means the caller did not mention that end. Expected answers were written from local knowledge, not copied from the resolver's output. Add --rules-only to skip the language model (deterministic). Run: node scripts/place-ai-eval.js (offline) or node scripts/place-ai-eval.js --url https://the-masterminds.vercel.app",
+  "cases": [
+    {
+      "id": "en-01",
+      "lang": "en",
+      "text": "Traffic Chowk to Koshi Hospital",
+      "expect": {
+        "pickup": [
+          "Traffic Chowk"
+        ],
+        "destination": [
+          "Koshi Hospital"
+        ]
+      }
+    },
+    {
+      "id": "en-02",
+      "lang": "en",
+      "text": "from bus park to the airport",
+      "expect": {
+        "pickup": [
+          "Biratnagar Bus Park",
+          "Biratnagar Buspark"
+        ],
+        "destination": [
+          "Biratnagar Airport"
+        ]
+      }
+    },
+    {
+      "id": "en-03",
+      "lang": "en",
+      "text": "Bhatbhateni to Nobel Medical College please",
+      "expect": {
+        "pickup": [
+          "Bhatbhateni Supermarket",
+          "Bhatbhateni"
+        ],
+        "destination": [
+          "Nobel Medical College"
+        ]
+      }
+    },
+    {
+      "id": "en-04",
+      "lang": "en",
+      "text": "pick me up near Mahendra Morang Campus, going to Bargachhi Chowk",
+      "expect": {
+        "pickup": [
+          "Mahendra Morang Campus",
+          "Mahendra Multiple Campus"
+        ],
+        "destination": [
+          "Bargachhi Chowk"
+        ]
+      },
+      "relation": {
+        "pickup": "near"
+      }
+    },
+    {
+      "id": "en-05",
+      "lang": "en",
+      "text": "behind Kali Mandir to Rani border",
+      "expect": {
+        "pickup": [
+          "Kali Mandir"
+        ],
+        "destination": [
+          "Rani"
+        ]
+      },
+      "relation": {
+        "pickup": "behind"
+      }
+    },
+    {
+      "id": "en-06",
+      "lang": "en",
+      "text": "Arniko College to Sahid Rangashala",
+      "expect": {
+        "pickup": [
+          "Arniko College"
+        ],
+        "destination": [
+          "Sahid Rangashala"
+        ]
+      }
+    },
+    {
+      "id": "en-07",
+      "lang": "en",
+      "text": "opposite Neuro Hospital to Jute Mill",
+      "expect": {
+        "pickup": [
+          "Neuro Hospital"
+        ],
+        "destination": [
+          "Biratnagar Jute Mills"
+        ]
+      },
+      "relation": {
+        "pickup": "opposite"
+      }
+    },
+    {
+      "id": "en-08",
+      "lang": "en",
+      "text": "Birat Medical College to Itahari",
+      "expect": {
+        "pickup": [
+          "Birat Medical College"
+        ],
+        "destination": [
+          "Itahari"
+        ]
+      }
+    },
+    {
+      "id": "en-09",
+      "lang": "en",
+      "text": "I am at Pushpalal Chowk",
+      "expect": {
+        "place": [
+          "Pushpalal Chowk"
+        ]
+      }
+    },
+    {
+      "id": "en-10",
+      "lang": "en",
+      "text": "Thamel, Kathmandu",
+      "expect": {
+        "place": "handoff"
+      },
+      "note": "Outside Biratnagar."
+    },
+    {
+      "id": "rom-01",
+      "lang": "ne-roman",
+      "text": "Rani Mandir pachhadi bata Traffic Chowk",
+      "expect": {
+        "pickup": [
+          "Rani Mandir"
+        ],
+        "destination": [
+          "Traffic Chowk"
+        ]
+      },
+      "relation": {
+        "pickup": "behind"
+      }
+    },
+    {
+      "id": "rom-02",
+      "lang": "ne-roman",
+      "text": "hawai adda jana",
+      "expect": {
+        "pickup": null,
+        "destination": [
+          "Biratnagar Airport"
+        ]
+      }
+    },
+    {
+      "id": "rom-03",
+      "lang": "ne-roman",
+      "text": "Bargachhi dekhi Koshi aspatal samma",
+      "expect": {
+        "pickup": [
+          "Bargachhi Chowk"
+        ],
+        "destination": [
+          "Koshi Hospital"
+        ]
+      }
+    },
+    {
+      "id": "rom-04",
+      "lang": "ne-roman",
+      "text": "buspark bata Kanchanbari jane",
+      "expect": {
+        "pickup": [
+          "Biratnagar Bus Park",
+          "Biratnagar Buspark"
+        ],
+        "destination": [
+          "Kanchanbari"
+        ]
+      }
+    },
+    {
+      "id": "rom-05",
+      "lang": "ne-roman",
+      "text": "hajur ma Hatkhola ma chhu, Nobel hospital jana paryo",
+      "expect": {
+        "pickup": [
+          "Hatkhola",
+          "Hatkhola Chowk"
+        ],
+        "destination": [
+          "Nobel Medical College"
+        ]
+      }
+    },
+    {
+      "id": "rom-06",
+      "lang": "ne-roman",
+      "text": "Bhrikuti chok agadi bata Jatuwa samma",
+      "expect": {
+        "pickup": [
+          "Bhrikuti Chowk"
+        ],
+        "destination": [
+          "Jatuwa"
+        ]
+      },
+      "relation": {
+        "pickup": "front"
+      }
+    },
+    {
+      "id": "rom-07",
+      "lang": "ne-roman",
+      "text": "Shanti chok najik bata Tinpaini",
+      "expect": {
+        "pickup": [
+          "Shanti Chowk",
+          "Shanti chowk"
+        ],
+        "destination": [
+          "Tinpaini"
+        ]
+      },
+      "relation": {
+        "pickup": "near"
+      }
+    },
+    {
+      "id": "rom-08",
+      "lang": "ne-roman",
+      "text": "Rangashala samunne bata Munalpath",
+      "expect": {
+        "pickup": [
+          "Sahid Rangashala"
+        ],
+        "destination": [
+          "Munalpath"
+        ]
+      },
+      "relation": {
+        "pickup": "opposite"
+      }
+    },
+    {
+      "id": "rom-09",
+      "lang": "ne-roman",
+      "text": "Golchha chowk dekhi Roadsesbari",
+      "expect": {
+        "pickup": [
+          "Golchha Chowk"
+        ],
+        "destination": [
+          "Roadsesbari",
+          "Roadcess Chowk"
+        ]
+      }
+    },
+    {
+      "id": "rom-10",
+      "lang": "ne-roman",
+      "text": "Mahabir chowk bata Keshaliya jana",
+      "expect": {
+        "pickup": [
+          "Mahabir Chowk"
+        ],
+        "destination": [
+          "Keshaliya"
+        ]
+      }
+    },
+    {
+      "id": "rom-11",
+      "lang": "ne-roman",
+      "text": "mero sathi ko ghar bata college samma",
+      "expect": {
+        "pickup": "handoff",
+        "destination": "handoff"
+      },
+      "note": "My friend's house to college: too vague, a person should ask."
+    },
+    {
+      "id": "rom-12",
+      "lang": "ne-roman",
+      "text": "Traffic Chowk bata tyo thulo rukh bhayeko thau",
+      "expect": {
+        "pickup": [
+          "Traffic Chowk"
+        ],
+        "destination": "handoff"
+      },
+      "note": "The place with the big tree: unknown."
+    },
+    {
+      "id": "dev-01",
+      "lang": "ne",
+      "text": "ट्राफिक चोकबाट कोशी अस्पताल",
+      "expect": {
+        "pickup": [
+          "Traffic Chowk"
+        ],
+        "destination": [
+          "Koshi Hospital"
+        ]
+      }
+    },
+    {
+      "id": "dev-02",
+      "lang": "ne",
+      "text": "रानी मन्दिर पछाडिबाट बसपार्क सम्म",
+      "expect": {
+        "pickup": [
+          "Rani Mandir"
+        ],
+        "destination": [
+          "Biratnagar Bus Park",
+          "Biratnagar Buspark"
+        ]
+      },
+      "relation": {
+        "pickup": "behind"
+      }
+    },
+    {
+      "id": "dev-03",
+      "lang": "ne",
+      "text": "बरगाछी देखि हवाई अड्डा",
+      "expect": {
+        "pickup": [
+          "Bargachhi Chowk"
+        ],
+        "destination": [
+          "Biratnagar Airport"
+        ]
+      }
+    },
+    {
+      "id": "dev-04",
+      "lang": "ne",
+      "text": "भाटभटेनीबाट नोबेल अस्पताल जानु छ",
+      "expect": {
+        "pickup": [
+          "Bhatbhateni Supermarket",
+          "Bhatbhateni"
+        ],
+        "destination": [
+          "Nobel Medical College"
+        ]
+      }
+    },
+    {
+      "id": "dev-05",
+      "lang": "ne",
+      "text": "पुष्पलाल चोक नजिक",
+      "expect": {
+        "place": [
+          "Pushpalal Chowk"
+        ]
+      },
+      "relation": {
+        "place": "near"
+      }
+    },
+    {
+      "id": "dev-06",
+      "lang": "ne",
+      "text": "महेन्द्र मोरङ क्याम्पसबाट जटुवा",
+      "expect": {
+        "pickup": [
+          "Mahendra Morang Campus",
+          "Mahendra Multiple Campus"
+        ],
+        "destination": [
+          "Jatuwa"
+        ]
+      }
+    },
+    {
+      "id": "dev-07",
+      "lang": "ne",
+      "text": "काली मन्दिर अगाडिबाट रंगशाला सम्म",
+      "expect": {
+        "pickup": [
+          "Kali Mandir"
+        ],
+        "destination": [
+          "Sahid Rangashala"
+        ]
+      },
+      "relation": {
+        "pickup": "front"
+      }
+    },
+    {
+      "id": "dev-08",
+      "lang": "ne",
+      "text": "पोखरा लेकसाइड",
+      "expect": {
+        "place": "handoff"
+      },
+      "note": "Outside Biratnagar."
+    },
+    {
+      "id": "mai-01",
+      "lang": "mai",
+      "text": "Traffic Chowk s Koshi aspatal jaib",
+      "expect": {
+        "pickup": [
+          "Traffic Chowk"
+        ],
+        "destination": [
+          "Koshi Hospital"
+        ]
+      }
+    },
+    {
+      "id": "mai-02",
+      "lang": "mai",
+      "text": "hamra Bargachhi s Nobel jayeb",
+      "expect": {
+        "pickup": [
+          "Bargachhi Chowk"
+        ],
+        "destination": [
+          "Nobel Medical College"
+        ]
+      }
+    },
+    {
+      "id": "mai-03",
+      "lang": "mai",
+      "text": "Rani Mandir lagme s buspark tak",
+      "expect": {
+        "pickup": [
+          "Rani Mandir"
+        ],
+        "destination": [
+          "Biratnagar Bus Park",
+          "Biratnagar Buspark"
+        ]
+      },
+      "relation": {
+        "pickup": "near"
+      }
+    },
+    {
+      "id": "mai-04",
+      "lang": "mai",
+      "text": "Jogbani s hawai adda jaib",
+      "expect": {
+        "pickup": [
+          "Jogbani"
+        ],
+        "destination": [
+          "Biratnagar Airport"
+        ]
+      }
+    },
+    {
+      "id": "mai-05",
+      "lang": "mai",
+      "text": "Kali than pachhu s Hatkhola tak",
+      "expect": {
+        "pickup": [
+          "Kali Mandir"
+        ],
+        "destination": [
+          "Hatkhola",
+          "Hatkhola Chowk"
+        ]
+      },
+      "relation": {
+        "pickup": "behind"
+      }
+    },
+    {
+      "id": "hi-01",
+      "lang": "hi",
+      "text": "Traffic Chowk se airport tak jana hai",
+      "expect": {
+        "pickup": [
+          "Traffic Chowk"
+        ],
+        "destination": [
+          "Biratnagar Airport"
+        ]
+      }
+    },
+    {
+      "id": "hi-02",
+      "lang": "hi",
+      "text": "bus stand se Birat Medical tak",
+      "expect": {
+        "pickup": [
+          "Biratnagar Bus Park",
+          "Biratnagar Buspark"
+        ],
+        "destination": [
+          "Birat Medical College"
+        ]
+      }
+    },
+    {
+      "id": "hi-03",
+      "lang": "hi",
+      "text": "Rangeli road se Duhabi",
+      "expect": {
+        "pickup": [
+          "Rangeli Road"
+        ],
+        "destination": [
+          "Duhabi"
+        ]
+      }
+    },
+    {
+      "id": "typo-01",
+      "lang": "ne-roman",
+      "text": "trafic chok bata kosi haspatal",
+      "expect": {
+        "pickup": [
+          "Traffic Chowk"
+        ],
+        "destination": [
+          "Koshi Hospital"
+        ]
+      }
+    },
+    {
+      "id": "typo-02",
+      "lang": "en",
+      "text": "bhatbateni to nobal hospital",
+      "expect": {
+        "pickup": [
+          "Bhatbhateni Supermarket",
+          "Bhatbhateni"
+        ],
+        "destination": [
+          "Nobel Medical College"
+        ]
+      }
+    },
+    {
+      "id": "typo-03",
+      "lang": "ne-roman",
+      "text": "kanchanbadi bata bargachi",
+      "expect": {
+        "pickup": [
+          "Kanchanbari"
+        ],
+        "destination": [
+          "Bargachhi Chowk"
+        ]
+      }
+    },
+    {
+      "id": "typo-04",
+      "lang": "ne-roman",
+      "text": "rangsala dekhi airpot",
+      "expect": {
+        "pickup": [
+          "Sahid Rangashala"
+        ],
+        "destination": [
+          "Biratnagar Airport"
+        ]
+      }
+    },
+    {
+      "id": "typo-05",
+      "lang": "ne-roman",
+      "text": "puspalal chok bata jatua",
+      "expect": {
+        "pickup": [
+          "Pushpalal Chowk"
+        ],
+        "destination": [
+          "Jatuwa"
+        ]
+      }
+    },
+    {
+      "id": "typo-06",
+      "lang": "en",
+      "text": "bhirkuti chowk to jut mill",
+      "expect": {
+        "pickup": [
+          "Bhrikuti Chowk"
+        ],
+        "destination": [
+          "Biratnagar Jute Mills"
+        ]
+      }
+    },
+    {
+      "id": "typo-07",
+      "lang": "ne-roman",
+      "text": "kesaliya bata itahary",
+      "expect": {
+        "pickup": [
+          "Keshaliya"
+        ],
+        "destination": [
+          "Itahari"
+        ]
+      }
+    },
+    {
+      "id": "osm-01",
+      "lang": "en",
+      "text": "Jama Masjid Rani to Golden Coin Casino",
+      "expect": {
+        "pickup": [
+          "Jama Masjid Rani"
+        ],
+        "destination": [
+          "Golden Coin Casino"
+        ]
+      }
+    },
+    {
+      "id": "osm-02",
+      "lang": "ne-roman",
+      "text": "Lifeguard Hospital bata Degree Campus",
+      "expect": {
+        "pickup": [
+          "Lifeguard Hospital"
+        ],
+        "destination": [
+          "Degree Campus"
+        ]
+      }
+    },
+    {
+      "id": "osm-03",
+      "lang": "en",
+      "text": "Hotel Swagatam to Mal Pokhari",
+      "expect": {
+        "pickup": [
+          "Hotel Swagatam"
+        ],
+        "destination": [
+          "Mal Pokhari"
+        ]
+      }
+    },
+    {
+      "id": "osm-04",
+      "lang": "ne-roman",
+      "text": "Tankisinwari chowk bata Prativa chowk",
+      "expect": {
+        "pickup": [
+          "Tankisinwari Chowk"
+        ],
+        "destination": [
+          "Prativa Chowk"
+        ]
+      }
+    },
+    {
+      "id": "unk-01",
+      "lang": "ne-roman",
+      "text": "mandir pachhadi",
+      "expect": {
+        "place": "handoff"
+      },
+      "note": "Which temple? Only a type word."
+    },
+    {
+      "id": "unk-02",
+      "lang": "en",
+      "text": "the new cafe near my office",
+      "expect": {
+        "place": "handoff"
+      }
+    },
+    {
+      "id": "rom-13",
+      "lang": "ne-roman",
+      "text": "Rani Mandir pachhadi",
+      "expect": {
+        "place": [
+          "Rani Mandir"
+        ]
+      },
+      "relation": {
+        "place": "behind"
+      }
+    },
+    {
+      "id": "dev-09",
+      "lang": "ne",
+      "text": "रानी मन्दिर पछाडि",
+      "expect": {
+        "place": [
+          "Rani Mandir"
+        ]
+      },
+      "relation": {
+        "place": "behind"
+      }
+    },
+    {
+      "id": "dev-10",
+      "lang": "ne",
+      "text": "टङ्कीचोक नजिक",
+      "expect": {
+        "place": [
+          "Tankichok"
+        ]
+      },
+      "relation": {
+        "place": "near"
+      }
+    },
+    {
+      "id": "mai-06",
+      "lang": "mai",
+      "text": "Hamra Bargachhi s Nobel jaib",
+      "expect": {
+        "pickup": [
+          "Bargachhi Chowk"
+        ],
+        "destination": [
+          "Nobel Medical College"
+        ]
+      }
+    },
+    {
+      "id": "mai-07",
+      "lang": "mai",
+      "text": "bhatbhateni ke samne se airport jaib",
+      "expect": {
+        "pickup": [
+          "Bhatbhateni Supermarket",
+          "Bhatbhateni"
+        ],
+        "destination": [
+          "Biratnagar Airport"
+        ]
+      },
+      "relation": {
+        "pickup": "front"
+      }
+    },
+    {
+      "id": "rom-14",
+      "lang": "ne-roman",
+      "text": "golcha aankha aspatal",
+      "expect": {
+        "place": [
+          "RamLal Golchha Eye Hospital"
+        ]
+      }
+    },
+    {
+      "id": "rom-15",
+      "lang": "ne-roman",
+      "text": "Traffic Chowk najik ko Kali Mandir",
+      "expect": {
+        "place": [
+          "Kali Mandir"
+        ]
+      },
+      "note": "Traffic Chowk only says which Kali Mandir."
+    },
+    {
+      "id": "unk-03",
+      "lang": "ne-roman",
+      "text": "Ramesh ko pasal",
+      "expect": {
+        "place": "handoff"
+      },
+      "note": "Ramesh's shop: a person, not a known place."
+    },
+    {
+      "id": "dev-11",
+      "lang": "ne",
+      "text": "ट्राफिक चोक बाट नोबेल मेडिकल कलेज",
+      "expect": {
+        "pickup": [
+          "Traffic Chowk"
+        ],
+        "destination": [
+          "Nobel Medical College"
+        ]
+      },
+      "note": "Speech-to-text often splits the postposition off."
+    },
+    {
+      "id": "dev-12",
+      "lang": "ne",
+      "text": "विराटनगर बसपार्क देखि इटहरी",
+      "expect": {
+        "pickup": [
+          "Biratnagar Bus Park",
+          "Biratnagar Buspark"
+        ],
+        "destination": [
+          "Itahari"
+        ]
+      }
+    },
+    {
+      "id": "dev-13",
+      "lang": "ne",
+      "text": "Traffic चोक bata Koshi अस्पताल",
+      "expect": {
+        "pickup": [
+          "Traffic Chowk"
+        ],
+        "destination": [
+          "Koshi Hospital"
+        ]
+      },
+      "note": "Mixed scripts in one request."
+    },
+    {
+      "id": "rom-16",
+      "lang": "ne-roman",
+      "text": "sarkari aspatal bata buspark",
+      "expect": {
+        "pickup": [
+          "Koshi Hospital"
+        ],
+        "destination": [
+          "Biratnagar Bus Park",
+          "Biratnagar Buspark"
+        ]
+      },
+      "note": "Locals call Koshi Hospital the government hospital."
+    },
+    {
+      "id": "rom-17",
+      "lang": "ne-roman",
+      "text": "Bargachhi chowk ma xu, airport jane",
+      "expect": {
+        "pickup": [
+          "Bargachhi Chowk"
+        ],
+        "destination": [
+          "Biratnagar Airport"
+        ]
+      },
+      "note": "xu is how people text chhu."
+    },
+    {
+      "id": "rom-18",
+      "lang": "ne-roman",
+      "text": "kosi hospital ko gate",
+      "expect": {
+        "place": [
+          "Koshi Hospital"
+        ]
+      },
+      "relation": {
+        "place": "gate"
+      }
+    },
+    {
+      "id": "rom-19",
+      "lang": "ne-roman",
+      "text": "Rani bhansar dekhi Jute mill samma",
+      "expect": {
+        "pickup": [
+          "Rani"
+        ],
+        "destination": [
+          "Biratnagar Jute Mills"
+        ]
+      }
+    },
+    {
+      "id": "rom-20",
+      "lang": "ne-roman",
+      "text": "Degree campus agadi",
+      "expect": {
+        "place": [
+          "Degree Campus"
+        ]
+      },
+      "relation": {
+        "place": "front"
+      }
+    },
+    {
+      "id": "rom-21",
+      "lang": "ne-roman",
+      "text": "Hatkhola police chowki najik",
+      "expect": {
+        "place": [
+          "Hatkhola police",
+          "Hatkhola polic"
+        ]
+      },
+      "relation": {
+        "place": "near"
+      }
+    },
+    {
+      "id": "hi-04",
+      "lang": "hi",
+      "text": "Koshi aspatal ke peeche se Bhrikuti chowk",
+      "expect": {
+        "pickup": [
+          "Koshi Hospital"
+        ],
+        "destination": [
+          "Bhrikuti Chowk"
+        ]
+      },
+      "relation": {
+        "pickup": "behind"
+      }
+    },
+    {
+      "id": "hi-05",
+      "lang": "hi",
+      "text": "Pushpalal chowk ke paas wala Bhatbhateni",
+      "expect": {
+        "place": [
+          "Bhatbhateni Supermarket",
+          "Bhatbhateni"
+        ]
+      },
+      "note": "Pushpalal Chowk only says which Bhatbhateni."
+    },
+    {
+      "id": "mai-08",
+      "lang": "mai",
+      "text": "Jatuwa chowk s Rangeli road dhari",
+      "expect": {
+        "pickup": [
+          "Jatuwa"
+        ],
+        "destination": [
+          "Rangeli Road"
+        ]
+      }
+    },
+    {
+      "id": "en-11",
+      "lang": "en",
+      "text": "Hi, I need a bike from Mahendra Morang campus gate to the airport at 5",
+      "expect": {
+        "pickup": [
+          "Mahendra Morang Campus",
+          "Mahendra Multiple Campus"
+        ],
+        "destination": [
+          "Biratnagar Airport"
+        ]
+      },
+      "relation": {
+        "pickup": "gate"
+      }
+    },
+    {
+      "id": "en-12",
+      "lang": "en",
+      "text": "send a car to Mal Pokhari",
+      "expect": {
+        "pickup": null,
+        "destination": [
+          "Mal Pokhari"
+        ]
+      }
+    },
+    {
+      "id": "en-13",
+      "lang": "en",
+      "text": "Kathmandu airport",
+      "expect": {
+        "place": "handoff"
+      },
+      "note": "Tribhuvan airport is in Kathmandu, not Biratnagar."
+    },
+    {
+      "id": "unk-04",
+      "lang": "ne-roman",
+      "text": "ghar jana",
+      "expect": {
+        "place": "handoff"
+      },
+      "note": "Home: needs a saved place or a question."
+    }
+  ]
+}
