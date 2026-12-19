@@ -25,6 +25,7 @@ test("creates a Nepali-only inbound flow with OTP verification", () => {
     assert.match(action.id, /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
   }
   assert.match(createGoRideAiInstructions(), /सधैँ नेपाली भाषामा मात्र बोल्नुहोस्/);
+  assert.match(createGoRideAiInstructions(), /run_llm true/);
 });
 
 test("rejects insecure callback URLs and weak secrets", () => {
