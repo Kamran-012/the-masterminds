@@ -6,38 +6,52 @@
  * components; screen-specific layout lives in rider.css.
  */
 
+/* --------------------------------------------------------------- type faces */
+/* Self-hosted (SIL OFL, licences in /fonts). Mukta loads only when a page shows Devanagari. */
+@font-face { font-family: "Barlow"; font-weight: 400; font-style: normal; font-display: swap; src: url("/fonts/barlow/barlow-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 500; font-style: normal; font-display: swap; src: url("/fonts/barlow/barlow-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 600 800; font-style: normal; font-display: swap; src: url("/fonts/barlow/barlow-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 500; font-style: normal; font-display: swap; src: url("/fonts/barlow/barlow-condensed-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; font-style: normal; font-display: swap; src: url("/fonts/barlow/barlow-condensed-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700 800; font-style: normal; font-display: swap; src: url("/fonts/barlow/barlow-condensed-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Mukta"; font-weight: 300 500; font-style: normal; font-display: swap; src: url("/fonts/mukta/mukta-devanagari-400-normal.woff2") format("woff2"); unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20B9, U+25CC, U+A830-A839, U+A8E0-A8FF; }
+@font-face { font-family: "Mukta"; font-weight: 600 800; font-style: normal; font-display: swap; src: url("/fonts/mukta/mukta-devanagari-600-normal.woff2") format("woff2"); unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20B9, U+25CC, U+A830-A839, U+A8E0-A8FF; }
+
 /* ------------------------------------------------------------------ tokens */
 :root {
   color-scheme: light;
-  --gr-font: "Plus Jakarta Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Barlow is drawn from road signs and licence plates; Mukta covers Nepali and Maithili (Devanagari). */
+  --gr-font: "Barlow", "Mukta", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --gr-font-cond: "Barlow Condensed", "Mukta", "Arial Narrow", "Roboto Condensed", sans-serif;
 
-  --gr-ink: #0f1b2d;          /* primary text, brand navy */
-  --gr-ink-2: #334155;        /* secondary text */
-  --gr-muted: #5b6576;        /* tertiary text, 6:1 on white */
-  --gr-placeholder: #6b7280;  /* 4.8:1 on white */
-  --gr-bg: #f4f5f7;
+  --gr-ink: #18201c;          /* primary text: green-black, 16:1 on white */
+  --gr-ink-2: #3f4a44;        /* secondary text */
+  --gr-muted: #57635d;        /* tertiary text, 6:1 on white */
+  --gr-placeholder: #66716b;  /* 4.9:1 on white */
+  --gr-bg: #e8ece9;           /* ground: cool grey-green */
   --gr-surface: #ffffff;
-  --gr-surface-2: #f7f8fa;
-  --gr-surface-3: #eef0f3;
-  --gr-line: #e3e6eb;
-  --gr-line-strong: #cdd2da;
+  --gr-surface-2: #f3f5f4;
+  --gr-surface-3: #e9edea;
+  --gr-line: #d3dad6;
+  --gr-line-strong: #b4beb9;
 
   --gr-accent: #d9300e;       /* GoRiDE red-orange, deepened from the logo #F23812 so white text passes 4.5:1 (4.8:1) */
-  --gr-accent-hover: #c02a0b;
-  --gr-accent-press: #a62409;
+  --gr-accent-hover: #b3260a;
+  --gr-accent-press: #99210a;
   --gr-on-accent: #ffffff;
-  --gr-accent-soft: #fdece7;
-  --gr-brand: #0f1b2d;
+  --gr-accent-soft: #fbe9e4;
+  --gr-brand: #18201c;
 
   --gr-info: #1d4ed8;
   --gr-info-soft: #eef3ff;
-  --gr-success: #0f7b4b;
-  --gr-success-soft: #e8f6ee;
-  --gr-warning: #8a5300;
-  --gr-warning-soft: #fff5e1;
-  --gr-danger: #b42318;
-  --gr-danger-soft: #fdf0ee;
-  --gr-focus: #1d4ed8;
+  --gr-success: #1f7a4d;
+  --gr-success-soft: #e6f2ec;
+  --gr-warning: #7d5200;
+  --gr-warning-soft: #fdf3dc;
+  --gr-danger: #b3260a;
+  --gr-danger-soft: #fbe9e4;
+  --gr-focus: #18201c;
+  --gr-amber: #d99400;         /* running late; marks only, never text */
 
   --gr-space-1: 4px;
   --gr-space-2: 8px;
@@ -48,23 +62,25 @@
   --gr-space-8: 32px;
   --gr-space-10: 40px;
 
-  --gr-text-xs: 12px;
-  --gr-text-sm: 13px;
-  --gr-text-base: 15px;
-  --gr-text-md: 16px;
+  --gr-text-xs: 13px;
+  --gr-text-sm: 14px;
+  --gr-text-base: 16px;
+  --gr-text-md: 17px;
   --gr-text-lg: 18px;
-  --gr-text-xl: 22px;
-  --gr-text-2xl: 28px;
+  --gr-text-xl: 24px;
+  --gr-text-2xl: 32px;
 
-  --gr-radius-sm: 8px;
-  --gr-radius: 12px;
-  --gr-radius-lg: 16px;
-  --gr-radius-xl: 20px;
-  --gr-radius-pill: 999px;
+  --gr-radius-sm: 6px;
+  --gr-radius: 8px;
+  --gr-radius-lg: 8px;
+  --gr-radius-xl: 10px;
+  --gr-radius-pill: 6px;       /* chips and tags are squared off like signage */
+  --gr-round: 999px;           /* only true round controls: switches, avatars, dots */
 
-  --gr-shadow-sm: 0 1px 2px rgba(15, 27, 45, .06), 0 1px 3px rgba(15, 27, 45, .08);
-  --gr-shadow: 0 1px 3px rgba(15, 27, 45, .10), 0 6px 18px rgba(15, 27, 45, .10);
-  --gr-shadow-lg: 0 2px 6px rgba(15, 27, 45, .08), 0 12px 32px rgba(15, 27, 45, .16);
+  /* Shadows only lift things that float over the map; page surfaces use a 1px line. */
+  --gr-shadow-sm: 0 1px 2px rgba(24, 32, 28, .08);
+  --gr-shadow: 0 1px 2px rgba(24, 32, 28, .10), 0 4px 12px rgba(24, 32, 28, .10);
+  --gr-shadow-lg: 0 2px 6px rgba(24, 32, 28, .10), 0 10px 28px rgba(24, 32, 28, .16);
 
   --gr-tap: 44px;
 
@@ -99,7 +115,8 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
-h1, h2, h3, h4 { color: var(--gr-ink); letter-spacing: -.02em; line-height: 1.2; font-weight: 700; text-wrap: balance; }
+h1, h2, h3, h4 { color: var(--gr-ink); font-family: var(--gr-font-cond); letter-spacing: 0; line-height: 1.15; font-weight: 600; text-wrap: balance; }
+body { font-variant-numeric: tabular-nums; }
 p, small, li { text-wrap: pretty; }
 h1 { font-size: var(--gr-text-2xl); }
 h2 { font-size: var(--gr-text-xl); }
@@ -165,8 +182,8 @@ img, svg { max-width: 100%; }
   color: var(--gr-muted);
   font-size: var(--gr-text-xs);
   font-weight: 600;
-  letter-spacing: .04em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   background: none;
   -webkit-text-fill-color: currentColor;
 }
@@ -435,7 +452,7 @@ select {
 .toggle {
   position: relative; flex: 0 0 auto;
   width: 52px; height: 32px; padding: 0;
-  border: 0; border-radius: var(--gr-radius-pill);
+  border: 0; border-radius: var(--gr-round);
   background: var(--gr-line-strong); cursor: pointer;
   transition: background-color var(--gr-ease);
 }
@@ -447,7 +464,7 @@ select {
 /* ----------------------------------------------------------------- tables */
 .table-scroll, .admin-ops-table-wrap { overflow: auto; border: 1px solid var(--gr-line); border-radius: var(--gr-radius); background: var(--gr-surface); }
 table, .admin-ops-table { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--gr-text-sm); }
-th, .admin-ops-table th { padding: var(--gr-space-3) var(--gr-space-4); background: var(--gr-surface-2); color: var(--gr-muted); font-size: var(--gr-text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--gr-line); }
+th, .admin-ops-table th { padding: var(--gr-space-3) var(--gr-space-4); background: var(--gr-surface-2); color: var(--gr-muted); font-size: var(--gr-text-xs); font-weight: 600; text-transform: none; letter-spacing: 0; border-bottom: 1px solid var(--gr-line); }
 td, .admin-ops-table td { padding: var(--gr-space-3) var(--gr-space-4); background: var(--gr-surface); color: var(--gr-ink); border-bottom: 1px solid var(--gr-line); vertical-align: top; font-size: var(--gr-text-sm); }
 tr:last-child td { border-bottom: 0; }
 td small, .admin-ops-table td small { display: block; margin-top: 2px; color: var(--gr-muted); font-size: var(--gr-text-xs); }
@@ -479,9 +496,9 @@ td small, .admin-ops-table td small { display: block; margin-top: 2px; color: va
 .brand-word { letter-spacing: -.03em; }
 .cinema-brand-mark, .brand-mark {
   display: inline-grid; place-items: center;
-  width: 34px; height: 34px; border-radius: 10px;
+  width: 34px; height: 34px; border-radius: var(--gr-radius-sm);
   background: var(--gr-brand); color: var(--gr-accent);
-  font-size: 18px; font-weight: 800; box-shadow: none;
+  font-size: 18px; font-weight: 700; box-shadow: none;
 }
 .cinema-brand > span:last-child > span, .brand-accent { color: inherit; font-weight: 400; background: none; -webkit-text-fill-color: currentColor; }
 .cinema-links {
@@ -620,7 +637,7 @@ td small, .admin-ops-table td small { display: block; margin-top: 2px; color: va
   box-shadow: var(--gr-shadow-lg);
   overflow: auto;
 }
-.modal::backdrop { background: rgba(15, 27, 45, .45); backdrop-filter: none; }
+.modal::backdrop { background: rgba(24, 32, 28, .45); backdrop-filter: none; }
 .modal > :not(form[method="dialog"]):not(.modal-close), .modal #applicationReviewContent, .modal #accountPreviewContent { padding: var(--gr-space-6); }
 .modal h2 { margin: 0 0 var(--gr-space-2); font-size: var(--gr-text-xl); color: var(--gr-ink); }
 .modal h3 { margin: var(--gr-space-5) 0 var(--gr-space-2); font-size: var(--gr-text-md); color: var(--gr-ink); }
@@ -785,7 +802,7 @@ body.admin-page.admin-authenticated .map-bg { display: none; }
 body.admin-page .maplibregl-ctrl-attrib { background: rgba(255, 255, 255, .9); color: var(--gr-ink-2); font: 11px/1.4 var(--gr-font); }
 body.admin-page .maplibregl-ctrl-attrib a { color: var(--gr-ink-2); }
 body.admin-page .shell { max-width: 1280px; margin: 0 auto; padding: var(--gr-space-6) var(--gr-space-4) var(--gr-space-10); }
-.brand-sub { margin-left: 6px; padding: 2px 8px; border-radius: var(--gr-radius-pill); background: var(--gr-surface-3); color: var(--gr-ink-2); font-size: var(--gr-text-xs); font-weight: 600; letter-spacing: 0; vertical-align: 2px; }
+.brand-sub { margin-left: 6px; padding: 4px 7px; border-radius: 4px; background: var(--gr-ink); color: #fff; font: 600 var(--gr-text-xs)/1 var(--gr-font); letter-spacing: 0; vertical-align: 3px; }
 .topbar .secondary-btn { background: var(--gr-surface); border-color: var(--gr-line-strong); color: var(--gr-ink); }
 .topbar .secondary-btn:hover { background: var(--gr-surface-2); color: var(--gr-ink); }
 .admin-ops-panel { margin: 0; padding: var(--gr-space-6); }

@@ -1,18 +1,19 @@
-.info { background: #fff; line-height: 1.65; color: var(--gr-ink-2); }
+.info { background: var(--gr-bg); line-height: 1.6; color: var(--gr-ink-2); }
 .info > * { width: min(1080px, 90%); margin-inline: auto; }
+.info header.bar { width: auto; padding-inline: max(5%, calc((100% - 1080px) / 2)); border-bottom: 1px solid var(--gr-line); background: var(--gr-surface); }
 .info .bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding-block: 24px; font-size: .94rem; }
 .info a { font-weight: 600; }
 .info footer { border-top: 1px solid var(--gr-line); }
-.info h1 { font-size: clamp(2.25rem, 5vw, 4rem); line-height: 1.06; letter-spacing: -.045em; margin: 0 0 20px; }
-.info h2 { font-size: 1.4rem; margin: 0 0 12px; }
-.journey { display: grid; grid-template-columns: 1.45fr 1fr; align-items: center; overflow: hidden; background: #101e38; border-radius: 24px; color: #e2e9f3; }
+.info h1 { font-size: clamp(2.5rem, 6vw, 4.25rem); line-height: 1.02; margin: 0 0 18px; }
+.info h2 { font-size: 1.6rem; margin: 0 0 10px; }
+.journey { display: grid; grid-template-columns: 1.45fr 1fr; align-items: center; overflow: hidden; background: var(--gr-ink); border-radius: var(--gr-radius); color: #dfe6e2; }
 .journey > div { padding: clamp(28px, 5vw, 64px); }
 .journey h1 { color: white; }
 .journey .primary-btn { display: inline-flex; width: auto; margin-top: 12px; padding: 12px 20px; gap: 12px; font-size: 1rem; text-decoration: none; color: white; }
 .journey svg { width: 100%; }
-.info .eyebrow { font-size: .78rem; text-transform: uppercase; font-weight: 700; letter-spacing: .12em; color: #ff9c80; }
+.info .eyebrow { font-size: var(--gr-text-sm); text-transform: none; font-weight: 600; letter-spacing: 0; color: #f4a48f; }
 .info .columns { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px, 5vw, 64px); padding: clamp(32px, 5vw, 64px) 0; }
-.info .policy { max-width: 720px; padding: 32px 0 64px; overflow-wrap: anywhere; }
+.info .policy { max-width: 720px; margin-block: 8px 48px; padding: clamp(24px, 5vw, 48px); border: 1px solid var(--gr-line); border-radius: var(--gr-radius); background: var(--gr-surface); overflow-wrap: anywhere; }
 .policy h2 { margin-top: 36px; scroll-margin-top: 24px; }
 .policy h1 { font-size: clamp(2.25rem, 5vw, 3.25rem); }
 .policy time { color: var(--gr-muted); font-size: .93rem; }
@@ -26,6 +27,6 @@
 }
 @media print {
   .info .bar, .policy nav { display: none; }
-  .info .policy { max-width: none; padding: 0; }
+  .info .policy { max-width: none; padding: 0; border: 0; }
   .info h2 { break-after: avoid; }
 }

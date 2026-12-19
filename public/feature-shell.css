@@ -24,9 +24,9 @@
 .gr-feature-bar .cinema-brand img { display: block; }
 .gr-feature-tag {
   display: inline-flex; align-items: center; min-height: 26px;
-  padding: 0 var(--gr-space-3); border-radius: var(--gr-radius-pill);
-  background: var(--gr-accent-soft); color: var(--gr-accent);
-  font: 700 var(--gr-text-xs)/1 var(--gr-font); letter-spacing: .04em; text-transform: uppercase;
+  padding: 0 7px; border-radius: 4px;
+  background: var(--gr-ink); color: #fff;
+  font: 600 var(--gr-text-xs)/1 var(--gr-font); letter-spacing: 0; text-transform: none;
   white-space: nowrap;
 }
 .gr-feature-bar .gr-seg { margin-left: auto; }
@@ -37,7 +37,7 @@
   color: var(--gr-ink-2); font: 600 var(--gr-text-sm) var(--gr-font); text-decoration: none; white-space: nowrap;
 }
 .gr-back:hover { background: var(--gr-surface-3); color: var(--gr-ink); }
-.gr-back::before { content: "←"; font-weight: 700; }
+.gr-back::before { content: none; }
 .gr-back:focus-visible, .gr-seg > button:focus-visible, .gr-way:focus-visible, .settings-menu > a:focus-visible {
   outline: 3px solid var(--gr-focus); outline-offset: 2px;
 }

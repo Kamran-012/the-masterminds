@@ -21,13 +21,13 @@ body.pai {
 .pai-map-wrap { position: relative; min-height: 320px; }
 .pai-map { position: absolute; inset: 0; }
 
-.pai-title { font-size: 26px; line-height: 1.15; letter-spacing: -.02em; margin: 0 0 8px; font-weight: 800; }
+.pai-title { font-family: var(--gr-font-cond); font-size: 34px; line-height: 1.05; letter-spacing: 0; margin: 0 0 8px; font-weight: 600; }
 .pai-lede { margin: 0 0 18px; color: var(--gr-ink-2); font-size: 15px; line-height: 1.5; }
 .pai-lede em { font-style: normal; font-weight: 700; color: var(--gr-ink); }
 
 /* ask box */
 .pai-ask { border: 1.5px solid var(--gr-line-strong); border-radius: var(--gr-radius-lg); padding: 10px; background: var(--gr-surface); transition: border-color var(--gr-ease), box-shadow var(--gr-ease); }
-.pai-ask:focus-within { border-color: var(--gr-ink); box-shadow: 0 0 0 4px rgba(15,27,45,.08); }
+.pai-ask:focus-within { border-color: var(--gr-ink); box-shadow: 0 0 0 4px rgba(24,32,28,.08); }
 .pai-ask textarea {
   width: 100%; box-sizing: border-box; border: 0; resize: none; outline: none;
   font: 600 18px/1.4 "Mukta", var(--gr-font); color: var(--gr-ink); background: transparent; padding: 4px 6px;
@@ -60,13 +60,13 @@ body.pai {
 
 /* examples */
 .pai-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 6px; align-items: center; }
-.pai-examples-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--gr-muted); margin-right: 2px; }
+.pai-examples-label { font-size: 12px; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--gr-muted); margin-right: 2px; }
 .pai-chip {
   font: 500 13px "Mukta", var(--gr-font); color: var(--gr-ink-2); text-align: left;
   border: 1px solid var(--gr-line); background: var(--gr-surface-2); border-radius: var(--gr-radius-pill);
   padding: 5px 11px; cursor: pointer; max-width: 100%;
 }
-.pai-chip b { font: 700 11px var(--gr-font); text-transform: uppercase; letter-spacing: .04em; color: var(--gr-accent); margin-right: 4px; }
+.pai-chip b { font: 700 11px var(--gr-font); text-transform: none; letter-spacing: 0; color: var(--gr-accent); margin-right: 4px; }
 .pai-chip:hover { border-color: var(--gr-ink); color: var(--gr-ink); }
 
 /* result */
@@ -83,8 +83,8 @@ body.pai {
 .pai-end { border: 1px solid var(--gr-line); border-radius: var(--gr-radius); padding: 12px 14px; background: var(--gr-surface); }
 .pai-end[hidden] { display: none; }
 .pai-end-head { display: flex; align-items: center; gap: 10px; }
-.pai-end-kind { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--gr-muted); }
-.pai-end-name { font-size: 18px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; }
+.pai-end-kind { font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--gr-muted); }
+.pai-end-name { font-size: 18px; font-weight: 600; letter-spacing: 0; line-height: 1.2; }
 .pai-end-ne { font-family: "Mukta", var(--gr-font); font-size: 15px; color: var(--gr-ink-2); font-weight: 500; }
 .pai-end-said { font-size: 13px; color: var(--gr-muted); margin-top: 2px; }
 .pai-end-said q { font-family: "Mukta", var(--gr-font); color: var(--gr-ink-2); }
@@ -95,7 +95,7 @@ body.pai {
 .pai-conf-bar span { display: block; height: 100%; border-radius: inherit; width: 0; transition: width 600ms var(--gr-curve-enter); }
 .pai-conf-num { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 15px; min-width: 44px; text-align: right; }
 .is-good .pai-conf-bar span { background: var(--gr-success); } .is-good .pai-conf-num { color: var(--gr-success); }
-.is-check .pai-conf-bar span { background: #d98a00; } .is-check .pai-conf-num { color: var(--gr-warning); }
+.is-check .pai-conf-bar span { background: var(--gr-amber); } .is-check .pai-conf-num { color: var(--gr-warning); }
 .is-human .pai-conf-bar span { background: var(--gr-danger); } .is-human .pai-conf-num { color: var(--gr-danger); }
 .pai-why { margin: 8px 0 0; font-size: 13px; color: var(--gr-ink-2); line-height: 1.45; }
 .pai-cands { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px dashed var(--gr-line); }
@@ -114,10 +114,10 @@ body.pai {
 
 /* booking preview */
 .pai-booking { margin-top: 10px; border: 1px solid var(--gr-line); border-radius: var(--gr-radius); padding: 12px 14px; background: var(--gr-surface-2); }
-.pai-booking h2 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--gr-muted); }
+.pai-booking h2 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--gr-muted); }
 .pai-fares { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .pai-fare { background: var(--gr-surface); border: 1px solid var(--gr-line); border-radius: var(--gr-radius-sm); padding: 7px 9px; }
-.pai-fare b { display: block; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pai-fare b { display: block; font-family: var(--gr-font-cond); font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pai-fare span { font-size: 12px; color: var(--gr-muted); }
 .pai-sms { margin: 10px 0 0; max-width: 92%; background: #e9ecef; color: var(--gr-ink); border-radius: 16px 16px 16px 4px; padding: 9px 12px; font-size: 13px; line-height: 1.45; }
 .pai-sms-label { display: block; margin-top: 10px; font-size: 12px; color: var(--gr-muted); }
@@ -129,7 +129,7 @@ body.pai {
 .pai-bubble { max-width: 86%; padding: 8px 11px; border-radius: 14px; font: 500 14px/1.4 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; animation: pai-in var(--gr-dur) var(--gr-curve-enter); }
 .pai-bubble.is-in { align-self: flex-start; background: #fff; color: #1d2619; border-bottom-left-radius: 4px; }
 .pai-bubble.is-out { align-self: flex-end; background: #253021; color: #f1f5ec; border-bottom-right-radius: 4px; }
-.pai-bubble small { display: block; margin-top: 4px; font: 700 10px var(--gr-font); letter-spacing: .06em; text-transform: uppercase; opacity: .7; }
+.pai-bubble small { display: block; margin-top: 4px; font: 700 10px var(--gr-font); letter-spacing: 0; text-transform: none; opacity: .7; }
 .pai-phone-input { display: flex; gap: 6px; padding: 8px; background: #c9d3bf; }
 .pai-phone-input input { flex: 1; min-width: 0; border: 0; border-radius: 8px; padding: 9px 10px; font: 500 14px ui-monospace, Menlo, monospace; background: #fff; color: #1d2619; }
 .pai-phone-input button { border: 0; border-radius: 8px; padding: 0 14px; font: 700 13px var(--gr-font); background: #253021; color: #fff; cursor: pointer; }
@@ -140,7 +140,7 @@ body.pai {
 .pai-progress span { display: block; height: 100%; width: 0; background: var(--gr-accent); transition: width 120ms linear; }
 .pai-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
 .pai-tile { background: var(--gr-surface-2); border: 1px solid var(--gr-line); border-radius: var(--gr-radius); padding: 10px 12px; }
-.pai-tile b { display: block; font-size: 26px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.pai-tile b { display: block; font-family: var(--gr-font-cond); font-size: 30px; font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .pai-tile span { font-size: 12px; color: var(--gr-muted); line-height: 1.3; display: block; }
 .pai-tile.is-hero { background: var(--gr-ink); color: #fff; border-color: var(--gr-ink); }
 .pai-tile.is-hero span { color: rgba(255,255,255,.75); }
@@ -156,11 +156,11 @@ body.pai {
 .pai-case button:focus-visible { outline: 2px solid var(--gr-focus); }
 .pai-case-mark { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: #fff; background: var(--gr-line-strong); }
 .pai-case.is-pass .pai-case-mark { background: var(--gr-success); }
-.pai-case.is-top3 .pai-case-mark { background: #d98a00; }
+.pai-case.is-top3 .pai-case-mark { background: var(--gr-amber); }
 .pai-case.is-fail .pai-case-mark { background: var(--gr-danger); }
 .pai-case-text { font: 600 14px "Mukta", var(--gr-font); line-height: 1.35; }
 .pai-case-why { display: block; font: 400 12px var(--gr-font); color: var(--gr-muted); margin-top: 2px; }
-.pai-case-lang { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--gr-muted); white-space: nowrap; }
+.pai-case-lang { font-size: 11px; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--gr-muted); white-space: nowrap; }
 
 .pai-foot { margin-top: auto; padding: 12px 22px 16px; font-size: 12px; color: var(--gr-muted); display: flex; gap: 10px; flex-wrap: wrap; }
 .pai-foot a { color: var(--gr-ink-2); }
@@ -171,11 +171,11 @@ body.pai {
 .pai-dot { font-style: normal; width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; font-weight: 800; color: #fff; }
 .pai-dot-a { background: var(--gr-ink); }
 .pai-dot-b { background: var(--gr-accent); }
-.pai-dot-c { width: 10px; height: 10px; background: #fff; border: 2px solid #64748b; }
-.pai-pin { display: grid; place-items: center; filter: drop-shadow(0 3px 4px rgba(15,27,45,.35)); }
+.pai-dot-c { width: 10px; height: 10px; background: #fff; border: 2px solid var(--gr-muted); }
+.pai-pin { display: grid; place-items: center; filter: drop-shadow(0 3px 4px rgba(24,32,28,.35)); }
 .pai-pin svg { display: block; transform-origin: 50% 100%; animation: pai-drop var(--gr-dur-slow) var(--gr-curve-enter); }
 @keyframes pai-drop { from { opacity: 0; transform: translateY(-16px) scale(.85); } to { opacity: 1; transform: none; } }
-.pai-cand-dot { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid #64748b; color: #334155; font: 700 10px var(--gr-font); display: grid; place-items: center; cursor: pointer; box-shadow: 0 1px 3px rgba(15,27,45,.3); }
+.pai-cand-dot { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid var(--gr-muted); color: var(--gr-ink-2); font: 700 10px var(--gr-font); display: grid; place-items: center; cursor: pointer; box-shadow: 0 1px 3px rgba(24,32,28,.3); }
 .pai-cand-dot.is-b { border-color: var(--gr-accent); color: var(--gr-accent); }
 .maplibregl-popup-content { font-family: var(--gr-font); font-size: 13px; border-radius: 10px; padding: 8px 12px; }
 .maplibregl-popup-content b { display: block; font-size: 14px; }

@@ -5,7 +5,7 @@
   <link rel="preload" href="/brand/goride-reveal.svg" as="image" type="image/svg+xml">
   <style>.logo-splash{position:fixed;inset:0;z-index:20000;display:grid;place-items:center;background:#fff;animation:gr-splash-out 150ms ease-out 800ms forwards}.logo-splash img{width:min(300px,70vw);height:auto}@keyframes gr-splash-out{to{opacity:0;visibility:hidden}}@media (prefers-reduced-motion:reduce){.logo-splash{display:none}}</style>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#E8ECE9">
   <meta name="color-scheme" content="light">
   <title>GoRide · Sign in</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -13,9 +13,8 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.json">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" crossorigin="anonymous">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <link rel="preload" href="/fonts/barlow/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/barlow/barlow-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/ui.css">
   <style>
     /* Sign-in page: brand panel over the Biratnagar map, form beside it. Tokens come from ui.css. */
@@ -23,25 +22,25 @@
     .auth-shell{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,520px);min-height:100vh}
     .auth-brand{position:relative;overflow:hidden;isolation:isolate;background:var(--gr-ink);color:#fff}
     .auth-brand .map-bg{position:absolute;inset:0;z-index:-2}
-    .auth-brand::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(160deg,rgba(15,27,45,.92) 0%,rgba(15,27,45,.78) 55%,rgba(15,27,45,.6) 100%)}
+    .auth-brand::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(160deg,rgba(24, 32, 28,.92) 0%,rgba(24, 32, 28,.78) 55%,rgba(24, 32, 28,.6) 100%)}
     .auth-brand-inner{display:flex;flex-direction:column;justify-content:space-between;gap:var(--gr-space-8);height:100%;padding:clamp(24px,5vw,56px)}
     .auth-brand .brand{color:#fff}.auth-brand .brand:hover{color:#fff}
     .auth-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--gr-space-3)}
-    .auth-get-app{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 var(--gr-space-3);border:1px solid rgba(255,255,255,.4);border-radius:var(--gr-radius);background:rgba(15,27,45,.55);color:#fff;font:600 var(--gr-text-sm) var(--gr-font);text-decoration:none;white-space:nowrap;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:background-color var(--gr-ease),border-color var(--gr-ease)}
+    .auth-get-app{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 var(--gr-space-3);border:1px solid rgba(255,255,255,.4);border-radius:var(--gr-radius);background:rgba(24, 32, 28,.55);color:#fff;font:600 var(--gr-text-sm) var(--gr-font);text-decoration:none;white-space:nowrap;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:background-color var(--gr-ease),border-color var(--gr-ease)}
     .auth-get-app:hover{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.7);color:#fff}
     .auth-get-app:focus-visible{outline:3px solid #fff;outline-offset:2px}
     .auth-get-app svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-    .auth-pitch h2{max-width:16ch;margin:0 0 var(--gr-space-5);color:#fff;font-size:clamp(28px,3.4vw,44px);font-weight:800;line-height:1.08;letter-spacing:-.03em}
+    .auth-pitch h2{max-width:16ch;margin:0 0 var(--gr-space-5);color:#fff;font-size:clamp(32px,4vw,52px);font-weight:600;line-height:1.02;letter-spacing:0}
     .auth-points{display:grid;gap:var(--gr-space-3);margin:0;padding:0;list-style:none}
     .auth-points li{display:flex;align-items:center;gap:var(--gr-space-3);color:rgba(255,255,255,.88);font-size:var(--gr-text-md);font-weight:500}
     .auth-points li::before{content:"";flex:0 0 8px;height:8px;border-radius:50%;background:var(--gr-accent);box-shadow:0 0 0 4px rgba(242,56,18,.25)}
-    .auth-brand .maplibregl-ctrl-attrib{background:rgba(15,27,45,.7);color:rgba(255,255,255,.8);font:11px/1.4 var(--gr-font)}
+    .auth-brand .maplibregl-ctrl-attrib{background:rgba(24, 32, 28,.7);color:rgba(255,255,255,.8);font:11px/1.4 var(--gr-font)}
     .auth-brand .maplibregl-ctrl-attrib a{color:rgba(255,255,255,.85)}
     .auth-main{display:grid;place-items:center;padding:var(--gr-space-8) var(--gr-space-6)}
     .auth-main .auth-card{width:min(100%,400px);padding:0;border:0;box-shadow:none;background:transparent;animation:gr-rise var(--gr-dur-slow) var(--gr-curve-enter)}
-    .auth-card h1{font-size:var(--gr-text-2xl);font-weight:800}
+    .auth-card h1{font-size:34px;font-weight:600}
     .auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin:0 0 var(--gr-space-5);padding:3px;border-radius:var(--gr-radius);background:var(--gr-surface-3)}
-    .auth-tabs button{min-height:40px;border:0;border-radius:9px;background:transparent;color:var(--gr-ink-2);font:600 var(--gr-text-sm) var(--gr-font);cursor:pointer;transition:background-color var(--gr-ease),color var(--gr-ease),box-shadow var(--gr-ease)}
+    .auth-tabs button{min-height:40px;border:0;border-radius:var(--gr-radius-sm);background:transparent;color:var(--gr-ink-2);font:600 var(--gr-text-sm) var(--gr-font);cursor:pointer;transition:background-color var(--gr-ease),color var(--gr-ease),box-shadow var(--gr-ease)}
     .auth-tabs button[aria-selected="true"]{background:var(--gr-surface);color:var(--gr-ink);box-shadow:var(--gr-shadow-sm)}
     #authPanel:has(#authForm.hidden) .auth-tabs{display:none}
     .auth-card .secondary-btn,.auth-card .primary-btn{width:100%}

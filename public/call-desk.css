@@ -8,7 +8,7 @@ body.cd { font-family: var(--gr-font); color: var(--gr-ink); background: var(--g
 @media (max-width: 860px) { .cd-main { grid-template-columns: 1fr; } }
 .cd-panel, .cd-side { background: var(--gr-surface); border: 1px solid var(--gr-line); border-radius: var(--gr-radius-lg); padding: var(--gr-space-5); }
 .cd-side { align-self: start; }
-.cd-title { font-size: var(--gr-text-2xl); font-weight: 800; letter-spacing: -.02em; line-height: 1.15; margin: 0 0 6px; }
+.cd-title { font-family: var(--gr-font-cond); font-size: 34px; font-weight: 600; letter-spacing: 0; line-height: 1.05; margin: 0 0 6px; }
 .cd-ne { margin: 0 0 6px; color: var(--gr-ink-2); font-size: var(--gr-text-md); font-weight: 500; }
 .cd-lede { color: var(--gr-ink-2); margin: 0 0 16px; }
 .cd-setup { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: end; margin-bottom: 16px; }
@@ -34,7 +34,7 @@ body.cd { font-family: var(--gr-font); color: var(--gr-ink); background: var(--g
 .cd-handoff { background: var(--gr-warning-soft); color: var(--gr-warning); border-radius: var(--gr-radius); padding: 12px 14px; margin-bottom: 12px; }
 .cd-log { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .cd-line { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--gr-radius); font-family: "Mukta", var(--gr-font); font-size: 16px; }
-.cd-line b { font: 700 12px var(--gr-font); text-transform: uppercase; letter-spacing: .06em; color: var(--gr-muted); }
+.cd-line b { font: 700 12px var(--gr-font); text-transform: none; letter-spacing: 0; color: var(--gr-muted); }
 .cd-line em { font: 600 13px var(--gr-font); color: var(--gr-success); font-style: normal; }
 .cd-caller { background: var(--gr-surface-2); margin-right: 15%; }
 .cd-goride { background: var(--gr-info-soft); margin-left: 15%; }

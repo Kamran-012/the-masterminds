@@ -101,7 +101,7 @@ test("charts have a legend, a table view and keyboard reading", () => {
 });
 
 test("admin type is self-hosted Barlow and plates render from the vehicle number", () => {
-  const css = read("public/admin.css");
+  const css = read("public/ui.css");
   for (const file of ["barlow-latin-400-normal", "barlow-condensed-latin-700-normal"]) {
     assert.match(css, new RegExp("/fonts/barlow/" + file + "\\.woff2"));
     assert.ok(fs.existsSync(path.join(__dirname, "..", "public/fonts/barlow", file + ".woff2")), file + " is shipped");
@@ -111,4 +111,21 @@ test("admin type is self-hosted Barlow and plates render from the vehicle number
   assert.doesNotMatch(page, /fonts\.googleapis\.com/);
   assert.match(admin, /function plate\(number\)/);
   assert.match(admin, /aria-label="Number plate '\+esc\(raw\)/);
+});
+
+test("every page shares one theme: ui.css, self-hosted type, the same theme colour", () => {
+  const pages = ["index", "auth", "admin", "call", "place-ai", "reset-password", "about", "privacy", "trip"];
+  for (const name of pages) {
+    const html = read("public/" + name + ".html");
+    assert.match(html, /href="\/ui\.css"/, name + " loads the shared ui.css");
+    assert.doesNotMatch(html, /fonts\.(googleapis|gstatic)\.com/, name + " does not call Google Fonts");
+    assert.match(html, /name="theme-color" content="#E8ECE9"/i, name + " uses the desk ground as theme colour");
+  }
+  const ui = read("public/ui.css");
+  assert.match(ui, /--gr-font-cond:/);
+  assert.match(ui, /\/fonts\/mukta\/mukta-devanagari-400-normal\.woff2/);
+  assert.ok(fs.existsSync(path.join(__dirname, "..", "public/fonts/mukta/OFL.txt")));
+  for (const css of ["admin.css", "rider.css", "trip.css", "public-info.css", "feature-shell.css", "place-ai-demo.css", "call-desk.css"]) {
+    assert.doesNotMatch(read("public/" + css), /Plus Jakarta/, css + " uses the shared type");
+  }
 });

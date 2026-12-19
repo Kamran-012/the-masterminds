@@ -1,14 +1,8 @@
 /* GoRide admin: a dispatch desk for the Biratnagar team.
- * Type is Barlow (drawn from road signs and licence plates), self-hosted.
+ * Type faces and shared tokens come from ui.css.
  * Colour has jobs: red = waiting on you, green = done or approve, amber = running late,
  * grey = did not happen. Nothing is coloured for decoration. */
 
-@font-face { font-family: "Barlow"; font-weight: 400; font-style: normal; font-display: swap; src: url("/fonts/barlow/barlow-latin-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "Barlow"; font-weight: 500; font-style: normal; font-display: swap; src: url("/fonts/barlow/barlow-latin-500-normal.woff2") format("woff2"); }
-@font-face { font-family: "Barlow"; font-weight: 600; font-style: normal; font-display: swap; src: url("/fonts/barlow/barlow-latin-600-normal.woff2") format("woff2"); }
-@font-face { font-family: "Barlow Condensed"; font-weight: 500; font-style: normal; font-display: swap; src: url("/fonts/barlow/barlow-condensed-latin-500-normal.woff2") format("woff2"); }
-@font-face { font-family: "Barlow Condensed"; font-weight: 600; font-style: normal; font-display: swap; src: url("/fonts/barlow/barlow-condensed-latin-600-normal.woff2") format("woff2"); }
-@font-face { font-family: "Barlow Condensed"; font-weight: 700; font-style: normal; font-display: swap; src: url("/fonts/barlow/barlow-condensed-latin-700-normal.woff2") format("woff2"); }
 
 body.admin-page {
   --desk-ground: #e8ece9;
@@ -26,7 +20,7 @@ body.admin-page {
   --desk-amber: #d99400;
   --desk-amber-ink: #7d5200;
   --desk-grey: #8d9a94;
-  --desk-cond: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --desk-cond: var(--gr-font-cond);
   --desk-ease: cubic-bezier(.2, .7, .2, 1);
   /* Chart series. Earnings/commission and completed/open pass the CVD check; grey is context. */
   --desk-s-earning: var(--desk-green);
@@ -34,11 +28,6 @@ body.admin-page {
   --desk-s-completed: var(--desk-green);
   --desk-s-open: var(--desk-amber);
   --desk-s-cancelled: var(--desk-grey);
-  --gr-font: "Barlow", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
-  --gr-ink: var(--desk-ink);
-  --gr-muted: var(--desk-muted);
-  --gr-line: var(--desk-line);
-  --gr-focus: var(--desk-ink);
   background: var(--desk-ground);
   color: var(--desk-ink);
   font-family: var(--gr-font);
@@ -66,8 +55,8 @@ body.admin-page :is(.primary-btn, .secondary-btn, .desk-btn) {
 }
 body.admin-page :is(.secondary-btn, .desk-btn) { border: 1px solid var(--desk-line-strong); background: var(--desk-surface); color: var(--desk-ink); }
 body.admin-page :is(.secondary-btn, .desk-btn):hover { border-color: var(--desk-ink-2); background: var(--desk-tint); color: var(--desk-ink); }
-body.admin-page .primary-btn { border: 1px solid var(--desk-ink); background: var(--desk-ink); color: #fff; }
-body.admin-page .primary-btn:hover { background: #2c3631; }
+body.admin-page .primary-btn { border: 1px solid var(--gr-accent); background: var(--gr-accent); color: #fff; }
+body.admin-page .primary-btn:hover { border-color: var(--gr-accent-hover); background: var(--gr-accent-hover); }
 body.admin-page .btn-approve { border-color: var(--desk-green); background: var(--desk-green); color: #fff; }
 body.admin-page .btn-approve:hover { border-color: var(--desk-green-ink); background: var(--desk-green-ink); }
 body.admin-page .btn-quiet { border-color: transparent; background: transparent; color: var(--desk-red-ink); }
