@@ -783,6 +783,217 @@
         "place": "handoff"
       },
       "note": "Ramesh's shop: a person, not a known place."
+    },
+    {
+      "id": "dev-11",
+      "lang": "ne",
+      "text": "ट्राफिक चोक बाट नोबेल मेडिकल कलेज",
+      "expect": {
+        "pickup": [
+          "Traffic Chowk"
+        ],
+        "destination": [
+          "Nobel Medical College"
+        ]
+      },
+      "note": "Speech-to-text often splits the postposition off."
+    },
+    {
+      "id": "dev-12",
+      "lang": "ne",
+      "text": "विराटनगर बसपार्क देखि इटहरी",
+      "expect": {
+        "pickup": [
+          "Biratnagar Bus Park",
+          "Biratnagar Buspark"
+        ],
+        "destination": [
+          "Itahari"
+        ]
+      }
+    },
+    {
+      "id": "dev-13",
+      "lang": "ne",
+      "text": "Traffic चोक bata Koshi अस्पताल",
+      "expect": {
+        "pickup": [
+          "Traffic Chowk"
+        ],
+        "destination": [
+          "Koshi Hospital"
+        ]
+      },
+      "note": "Mixed scripts in one request."
+    },
+    {
+      "id": "rom-16",
+      "lang": "ne-roman",
+      "text": "sarkari aspatal bata buspark",
+      "expect": {
+        "pickup": [
+          "Koshi Hospital"
+        ],
+        "destination": [
+          "Biratnagar Bus Park",
+          "Biratnagar Buspark"
+        ]
+      },
+      "note": "Locals call Koshi Hospital the government hospital."
+    },
+    {
+      "id": "rom-17",
+      "lang": "ne-roman",
+      "text": "Bargachhi chowk ma xu, airport jane",
+      "expect": {
+        "pickup": [
+          "Bargachhi Chowk"
+        ],
+        "destination": [
+          "Biratnagar Airport"
+        ]
+      },
+      "note": "xu is how people text chhu."
+    },
+    {
+      "id": "rom-18",
+      "lang": "ne-roman",
+      "text": "kosi hospital ko gate",
+      "expect": {
+        "place": [
+          "Koshi Hospital"
+        ]
+      },
+      "relation": {
+        "place": "gate"
+      }
+    },
+    {
+      "id": "rom-19",
+      "lang": "ne-roman",
+      "text": "Rani bhansar dekhi Jute mill samma",
+      "expect": {
+        "pickup": [
+          "Rani"
+        ],
+        "destination": [
+          "Biratnagar Jute Mills"
+        ]
+      }
+    },
+    {
+      "id": "rom-20",
+      "lang": "ne-roman",
+      "text": "Degree campus agadi",
+      "expect": {
+        "place": [
+          "Degree Campus"
+        ]
+      },
+      "relation": {
+        "place": "front"
+      }
+    },
+    {
+      "id": "rom-21",
+      "lang": "ne-roman",
+      "text": "Hatkhola police chowki najik",
+      "expect": {
+        "place": [
+          "Hatkhola police",
+          "Hatkhola polic"
+        ]
+      },
+      "relation": {
+        "place": "near"
+      }
+    },
+    {
+      "id": "hi-04",
+      "lang": "hi",
+      "text": "Koshi aspatal ke peeche se Bhrikuti chowk",
+      "expect": {
+        "pickup": [
+          "Koshi Hospital"
+        ],
+        "destination": [
+          "Bhrikuti Chowk"
+        ]
+      },
+      "relation": {
+        "pickup": "behind"
+      }
+    },
+    {
+      "id": "hi-05",
+      "lang": "hi",
+      "text": "Pushpalal chowk ke paas wala Bhatbhateni",
+      "expect": {
+        "place": [
+          "Bhatbhateni Supermarket",
+          "Bhatbhateni"
+        ]
+      },
+      "note": "Pushpalal Chowk only says which Bhatbhateni."
+    },
+    {
+      "id": "mai-08",
+      "lang": "mai",
+      "text": "Jatuwa chowk s Rangeli road dhari",
+      "expect": {
+        "pickup": [
+          "Jatuwa"
+        ],
+        "destination": [
+          "Rangeli Road"
+        ]
+      }
+    },
+    {
+      "id": "en-11",
+      "lang": "en",
+      "text": "Hi, I need a bike from Mahendra Morang campus gate to the airport at 5",
+      "expect": {
+        "pickup": [
+          "Mahendra Morang Campus",
+          "Mahendra Multiple Campus"
+        ],
+        "destination": [
+          "Biratnagar Airport"
+        ]
+      },
+      "relation": {
+        "pickup": "gate"
+      }
+    },
+    {
+      "id": "en-12",
+      "lang": "en",
+      "text": "send a car to Mal Pokhari",
+      "expect": {
+        "pickup": null,
+        "destination": [
+          "Mal Pokhari"
+        ]
+      }
+    },
+    {
+      "id": "en-13",
+      "lang": "en",
+      "text": "Kathmandu airport",
+      "expect": {
+        "place": "handoff"
+      },
+      "note": "Tribhuvan airport is in Kathmandu, not Biratnagar."
+    },
+    {
+      "id": "unk-04",
+      "lang": "ne-roman",
+      "text": "ghar jana",
+      "expect": {
+        "place": "handoff"
+      },
+      "note": "Home: needs a saved place or a question."
     }
   ]
 }

@@ -16,7 +16,7 @@
 The page only reads fields documented in PLACE_AI.md and ignores extra ones, so the resolver can add fields
 (for example from a retrieval + LLM step) without breaking it.
 
-**Test set:** `public/place-ai-cases.json`, 59 requests: English, romanized Nepali, Devanagari, Maithili, Hindi,
+**Test set:** `public/place-ai-cases.json`, 75 requests: English, romanized Nepali, Devanagari, Maithili, Hindi,
 misspellings, relation words (pachhadi, agadi, najik, samunne, lagme), OpenStreetMap-only places, and requests that
 should go to a person (outside the city, too vague). Expected answers were written by hand, not copied from the resolver.
 
