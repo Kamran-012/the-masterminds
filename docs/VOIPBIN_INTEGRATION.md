@@ -31,7 +31,7 @@ npm run db:migrate
 npm test
 ```
 
-Migration `032_voice_phone_verification.sql` creates short-lived OTP challenge storage. Only an HMAC digest is stored; the plaintext OTP is not saved. Codes expire after five minutes and have a maximum of five attempts. The endpoint limits OTP sends to three per phone number in ten minutes.
+Migration `032_voice_phone_verification.sql` creates short-lived OTP challenge storage. Only an HMAC digest is stored; the plaintext OTP is not saved. Codes expire after five minutes and have a maximum of five incorrect attempts. The endpoint limits OTP sends to three per phone number in ten minutes and opportunistically deletes verification records older than one day.
 
 ## Configure the VoIPBin AI assistant
 
