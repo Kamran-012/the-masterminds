@@ -24,10 +24,10 @@ about 8 AM so there's time to record.
 |---|---|---|---|---|
 | 1 | 0:00–0:08 | Page loads: Biratnagar map, "Say it the way Biratnagar says it." | Nothing, let the map settle. | "Most people in Biratnagar don't give an address. They say *behind Rani Mandir* or *near Traffic Chowk*. So we built an AI that understands that." |
 | 2 | 0:08–0:20 | Type box | Click the first example: **Rani Mandir pachhadi bata Traffic Chowk**. | "Here's a rider in romanized Nepali: *from behind Rani Mandir to Traffic Chowk*." |
-| 3 | 0:20–0:28 | Pins A and B drop, green **Ready to book**, "Behind Rani Mandir · pachhadi" | Point the mouse at the "Behind" chip, then the confidence bar. | "It finds both places, understands *pachhadi* means behind, and is 90% sure, so it would book the ride." |
-| 4 | 0:28–0:38 | Same, in Devanagari | Click **ट्राफिक चोकबाट कोशी अस्पताल**. | "Same thing in Nepali script…" |
-| 5 | 0:38–0:46 | Maithili | Click **hamra Bargachhi s Nobel jayeb**. | "…and in Maithili." |
-| 6 | 0:46–0:54 | Misspelt | Click **trafic chok bata kosi haspatal**. | "Spelling mistakes from a phone call's speech-to-text still work." |
+| 3 | 0:20–0:32 | Pins A and B drop, green **Ready to book**, "Behind Rani Mandir · pachhadi", then the **Booking preview** with fares and the SMS bubble | Point at the "Behind" chip, the confidence bar, then scroll to the SMS bubble. | "It finds both places, understands *pachhadi* means behind, and is 90% sure. So it books by name, quotes NPR 100 for a bike, and the rider gets this SMS on any basic phone. No smartphone, no internet." |
+| 4 | 0:32–0:40 | Same, in Devanagari | Click **ट्राफिक चोकबाट कोशी अस्पताल**. | "Same thing in Nepali script…" |
+| 5 | 0:40–0:47 | Maithili | Click **hamra Bargachhi s Nobel jayeb**. | "…and in Maithili." |
+| 6 | 0:47–0:54 | Misspelt | Click **trafic chok bata kosi haspatal**. | "Spelling mistakes from a phone call's speech-to-text still work." |
 | 7 | 0:54–1:04 | Red **Would hand over to a person** | Click **mero sathi ko ghar bata college samma** (*my friend's house to college*). | "And when it can't know, like *my friend's house*, it doesn't guess. It hands the call to a GoRide helper." |
 | 8 | 1:04–1:15 | Test set tab, score tiles and language bars | Click **Test set**, then **Run the test set**. With AI pick on it can take about a minute, so speed it up in editing. | "We test it on real Biratnagar requests written by hand: [say the score] right, across five languages, and it tells us exactly what to fix next." |
 

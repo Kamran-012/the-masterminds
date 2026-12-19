@@ -127,6 +127,16 @@ body.pai {
 .pai-meta code { font-family: "Mukta", ui-monospace, monospace; background: var(--gr-surface-3); padding: 1px 5px; border-radius: 4px; color: var(--gr-ink-2); }
 .pai-error { margin-top: 14px; padding: 10px 12px; border-radius: var(--gr-radius); background: var(--gr-danger-soft); color: var(--gr-danger); font-size: 14px; }
 
+/* booking preview */
+.pai-booking { margin-top: 10px; border: 1px solid var(--gr-line); border-radius: var(--gr-radius); padding: 12px 14px; background: var(--gr-surface-2); }
+.pai-booking h2 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--gr-muted); }
+.pai-fares { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pai-fare { background: var(--gr-surface); border: 1px solid var(--gr-line); border-radius: var(--gr-radius-sm); padding: 7px 9px; }
+.pai-fare b { display: block; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pai-fare span { font-size: 12px; color: var(--gr-muted); }
+.pai-sms { margin: 10px 0 0; max-width: 92%; background: #e9ecef; color: var(--gr-ink); border-radius: 16px 16px 16px 4px; padding: 9px 12px; font-size: 13px; line-height: 1.45; }
+.pai-sms-label { display: block; margin-top: 10px; font-size: 12px; color: var(--gr-muted); }
+
 /* test set */
 .pai-progress { height: 6px; background: var(--gr-surface-3); border-radius: var(--gr-radius-pill); overflow: hidden; margin-bottom: 14px; }
 .pai-progress span { display: block; height: 100%; width: 0; background: var(--gr-accent); transition: width 120ms linear; }

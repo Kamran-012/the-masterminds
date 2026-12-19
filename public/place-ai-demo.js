@@ -184,8 +184,32 @@
     v.append(h("div", null, title, h("small", { text: sub })));
   }
 
+  // What a phone or SMS caller would get back: the fare from the same pricing the server uses
+  // (public/ride-pricing.js) and the SMS text POST /api/voice/bookings sends. Nothing is booked here.
+  function renderBooking(pickup, drop) {
+    const box = $("booking");
+    box.replaceChildren();
+    const P = window.GoRidePricing;
+    const ok = r => r && !Score.isHandoff(r) && Number.isFinite(r.lat) && Number.isFinite(r.lng);
+    if (!P || !ok(pickup) || !ok(drop) || pickup.name === drop.name) { box.hidden = true; return; }
+    const a = { lat: pickup.lat, lng: pickup.lng }, b = { lat: drop.lat, lng: drop.lng };
+    const rows = [["Bike", "Bike"], ["Auto", "Auto / E-rickshaw"], ["Car", "Car"]].map(([key, label]) => {
+      const q = P.quote(key, a, b);
+      return q ? h("div", { class: "pai-fare" }, h("b", { text: "NPR " + q.fare }), h("span", { text: label })) : null;
+    }).filter(Boolean);
+    if (!rows.length) { box.hidden = true; return; }
+    const bike = P.quote("Bike", a, b);
+    box.append(
+      h("h2", { text: `Booking preview · about ${bike.km.toFixed(1)} km` }),
+      h("div", { class: "pai-fares" }, rows),
+      h("span", { class: "pai-sms-label", text: "SMS the caller gets on a basic phone (preview, no ride booked):" }),
+      h("p", { class: "pai-sms", text: `GoRide: We received your phone booking request. Ride ID: R-••••. Fare: NPR ${bike.fare}. We are finding an available driver.` }));
+    box.hidden = false;
+  }
+
   function show(resp) {
     const { pickup, drop } = split(resp);
+    renderBooking(pickup, drop);
     renderVerdict([pickup, drop]);
     renderEnd($("endPickup"), pickup, "a", "Pickup");
     renderEnd($("endDrop"), drop, "b", "Drop");
