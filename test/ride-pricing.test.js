@@ -7,13 +7,21 @@ const pricing = require("../public/ride-pricing");
 const chowk = { lat: 26.4547, lng: 87.2748 };
 const airport = { lat: 26.48139, lng: 87.26389 };
 
-test("the driver offer shows the same rounded commission as trip completion", () => {
-  assert.deepEqual(pricing.splitFare(208), { commission: 21, earning: 187 });
-  assert.deepEqual(pricing.splitFare(85), { commission: 9, earning: 76 });
+test("drivers on a pass keep the whole fare: no per-trip commission", () => {
+  assert.deepEqual(pricing.splitFare(208), { commission: 0, earning: 208 });
+  assert.deepEqual(pricing.splitFare(85), { commission: 0, earning: 85 });
 });
 
-test("the existing tariffs round once, using full precision in both directions", () => {
-  for (const [vehicle, fare] of [["Bike", 88], ["Auto", 121], ["Auto / E-rickshaw", 121], ["Car", 208]]) {
+test("fares stay under Nepal's draft caps of NPR 25/km (bike) and NPR 55/km (car)", () => {
+  assert.ok(pricing.tariffs.Bike.rate <= 25);
+  assert.ok(pricing.tariffs.Car.rate <= 55);
+  assert.equal(pricing.tariffs.Bike.base, 50);
+  assert.equal(pricing.tariffs.Car.base, 110);
+  assert.equal(pricing.INCLUDED_KM, 2);
+});
+
+test("the tariffs round once, on road distance, using full precision in both directions", () => {
+  for (const [vehicle, fare] of [["Bike", 92], ["Auto", 106], ["Auto / E-rickshaw", 106], ["Car", 205]]) {
     const quote = pricing.quote(vehicle, chowk, airport);
     assert.equal(quote.fare, fare);
     assert.ok(Math.abs(quote.km - 3.160244) < 0.00001);
@@ -36,7 +44,7 @@ test("a quote needs distinct pins, real coordinates and a supported vehicle", ()
     assert.equal(pricing.quote("Bike", chowk, point), null);
     assert.equal(pricing.quote("Bike", point, chowk), null);
   }
-  assert.equal(pricing.quote("Bike", { lat: 0, lng: 0 }, { lat: 0, lng: 0.001 }).fare, 51);
+  assert.equal(pricing.quote("Bike", { lat: 0, lng: 0 }, { lat: 0, lng: 0.001 }).fare, 50);
   for (const vehicle of ["Bus", "constructor", "__proto__"]) {
     assert.equal(pricing.quote(vehicle, chowk, airport), null);
   }
