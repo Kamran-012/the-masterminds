@@ -15,10 +15,10 @@ TIMEOUT_SECONDS = 12
 
 
 def normalize_nepal_phone(value):
-    digits = re.sub(r"\\D", "", str(value or ""))
+    digits = re.sub(r"\D", "", str(value or ""))
     if digits.startswith("977") and len(digits) == 13:
         digits = digits[3:]
-    if not re.fullmatch(r"9\\d{9}", digits):
+    if not re.fullmatch(r"9\d{9}", digits):
         raise ValueError("Caller ID is not a valid Nepali mobile number")
     return digits
 
@@ -30,7 +30,7 @@ def load_locations(path=None):
         raise ValueError("Location code directory is empty")
     cleaned = {}
     for code, name in data.items():
-        if not re.fullmatch(r"\\d{3}", str(code)) or not isinstance(name, str) or not name.strip():
+        if not re.fullmatch(r"\d{3}", str(code)) or not isinstance(name, str) or not name.strip():
             raise ValueError("Each location must have a three-digit code and a place name")
         cleaned[str(code)] = name.strip()
     return cleaned
@@ -43,14 +43,14 @@ class Agi:
         self.env = {}
         while True:
             line = self.stdin.readline()
-            if not line or line in ("\\n", "\\r\\n"):
+            if not line or line in ("\n", "\r\n"):
                 break
             if ":" in line:
                 key, value = line.split(":", 1)
                 self.env[key.strip()] = value.strip()
 
     def command(self, value):
-        self.stdout.write(value + "\\n")
+        self.stdout.write(value + "\n")
         self.stdout.flush()
         response = self.stdin.readline().strip()
         return response
@@ -60,7 +60,7 @@ class Agi:
 
     def digits(self, prompt, count, timeout=12000):
         response = self.command('GET DATA "{}" {} {}'.format(prompt, timeout, count))
-        match = re.search(r"result=(-?\\d+)", response)
+        match = re.search(r"result=(-?\d+)", response)
         if not match:
             return ""
         value = match.group(1)
@@ -148,7 +148,7 @@ def run(agi, environ=None):
 
     agi.stream("goride/otp_sent")
     otp = agi.digits("goride/enter_six_digit_otp", 6, 45000)
-    if not re.fullmatch(r"\\d{6}", otp):
+    if not re.fullmatch(r"\d{6}", otp):
         agi.stream("goride/otp_invalid")
         return 1
 
