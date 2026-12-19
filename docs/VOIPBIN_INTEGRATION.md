@@ -35,21 +35,34 @@ Migration `032_voice_phone_verification.sql` creates short-lived OTP challenge s
 
 ## Configure the VoIPBin AI assistant
 
-Create an AI resource in VoIPBin and configure its prompt using:
+Create an AI resource in VoIPBin. Generate the prompt from the repository:
 
 ```js
 const { createGoRideAiInstructions } = require("./lib/voipbin-flow");
 console.log(createGoRideAiInstructions());
 ```
 
+Use the prompt as `init_prompt`. A resource request has this shape (replace the model placeholder with an ID returned by VoIPBin's `GET /ai_models`; do not guess a model ID):
+
+```json
+{
+  "name": "GoRide Nepali Booking Agent",
+  "detail": "Collects and confirms GoRide phone ride bookings in Nepali.",
+  "engine_model": "<MODEL_ID_FROM_GET_AI_MODELS>",
+  "init_prompt": "<OUTPUT_OF_CREATE_GORIDE_AI_INSTRUCTIONS>",
+  "tool_names": ["set_variables", "stop_service"],
+  "stt_language": "ne-NP"
+}
+```
+
+If the chosen engine requires a provider key, add `engine_key` through the VoIPBin account's secure configuration process. Do not commit provider keys. Configure a TTS provider and voice that actually support Nepali. VoIPBin's general documentation does not prove that every available STT/TTS provider supports Nepali, so verify this in a test call before using `stt_language: "ne-NP"`. If Nepali is not listed as supported by the selected provider, do not proceed with live booking.
+
 Enable only these AI tools:
 
 - `set_variables`
 - `stop_service`
 
-Do not enable every tool. The AI must save the exact variables listed in the prompt and call `stop_service` only after it has read the summary and received explicit confirmation.
-
-Configure the AI's STT, LLM and TTS providers in VoIPBin. Select Nepali (`ne-NP`) only if the selected speech provider explicitly supports it; otherwise do not assume the language setting works. Test Nepali recognition and speech output before connecting a public number.
+Do not enable every tool. The AI must save the exact variables listed in the prompt and call `stop_service` only after it has read the summary and received explicit confirmation. The flow branches on the string value `true` in `goride_booking_confirmed`.
 
 ## Generate the inbound flow JSON
 
