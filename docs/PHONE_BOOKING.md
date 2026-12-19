@@ -21,7 +21,7 @@ SMS delivery is disabled unless an SMS provider is configured. A failed SMS does
 
 ## Voice platform contract
 
-Connect a Nepal-reachable inbound telephone number and a Nepali speech agent to this endpoint. The voice agent should collect and repeat back the caller's details, verify that the caller controls the phone number (for example, through the provider's OTP/verification step), and only then submit the completed booking.
+Connect a Nepal-reachable inbound telephone number and a Nepali speech agent to this endpoint. The voice agent should collect the caller name, repeat back the caller's details, convert Nepali speech/place names to canonical names supported by GoRide's place index, verify that the caller controls the phone number (for example, through the provider's OTP/verification step), and only then submit the completed booking.
 
 Send HTTPS JSON with an Authorization bearer token:
 
@@ -35,6 +35,7 @@ Content-Type: application/json
 {
   "callId": "provider-unique-call-id",
   "callerPhone": "98XXXXXXXX",
+  "callerName": "Passenger name",
   "callerVerified": true,
   "pickup": "Biratnagar",
   "destination": "Traffic Chowk",
