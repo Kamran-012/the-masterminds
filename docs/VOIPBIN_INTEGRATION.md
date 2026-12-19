@@ -1,0 +1,88 @@
+# VoIPBin inbound phone booking prototype
+
+This integration connects a VoIPBin inbound call flow to GoRide's existing phone-booking endpoint.
+
+## What the prototype does
+
+1. VoIPBin answers an incoming call.
+2. A configured VoIPBin AI assistant speaks Nepali and collects the passenger name, pickup, destination, vehicle and payment method.
+3. The AI reads the full summary back and must receive an explicit spoken confirmation.
+4. The AI saves the booking fields to the flow using the `set_variables` tool, then ends its AI session with `stop_service`.
+5. The flow sends an OTP to the incoming caller ID using GoRide's configured SMS provider.
+6. The caller enters the six-digit OTP using the phone keypad (DTMF).
+7. GoRide verifies the OTP and only then calls the existing `/api/voice/bookings` handler. Existing fare validation, duplicate protection, driver dispatch and SMS receipts remain in use.
+
+Caller ID by itself is not proof of phone ownership. The OTP step is required before GoRide marks the caller as verified.
+
+## Required GoRide environment
+
+Set these server-side values:
+
+- `VOICE_BOOKING_WEBHOOK_SECRET`: existing private secret used by the GoRide phone-booking handler (at least 32 characters).
+- `VOIPBIN_WEBHOOK_SECRET`: a different random secret, at least 32 characters, used by the VoIPBin flow callbacks.
+- `SMS_PROVIDER=kusha` and `KUSHA_SMS_API_TOKEN` for real OTP delivery.
+
+For local automated tests only, `SMS_PROVIDER=mock` can be used when `NODE_ENV=test` or `development`. Mock SMS does not deliver a message to a real phone. With `SMS_PROVIDER=disabled`, OTP creation fails safely and no phone booking is created.
+
+Run database migrations before testing:
+
+```sh
+npm run db:migrate
+npm test
+```
+
+Migration `032_voice_phone_verification.sql` creates short-lived OTP challenge storage. Only an HMAC digest is stored; the plaintext OTP is not saved. Codes expire after five minutes and have a maximum of five attempts. The endpoint limits OTP sends to three per phone number in ten minutes.
+
+## Configure the VoIPBin AI assistant
+
+Create an AI resource in VoIPBin and configure its prompt using:
+
+```js
+const { createGoRideAiInstructions } = require("./lib/voipbin-flow");
+console.log(createGoRideAiInstructions());
+```
+
+Enable only these AI tools:
+
+- `set_variables`
+- `stop_service`
+
+Do not enable every tool. The AI must save the exact variables listed in the prompt and call `stop_service` only after it has read the summary and received explicit confirmation.
+
+Configure the AI's STT, LLM and TTS providers in VoIPBin. Select Nepali (`ne-NP`) only if the selected speech provider explicitly supports it; otherwise do not assume the language setting works. Test Nepali recognition and speech output before connecting a public number.
+
+## Generate the inbound flow JSON
+
+Use this from the repository root after creating the AI resource:
+
+```sh
+node - <<'NODE'
+const { createGoRideInboundFlow } = require("./lib/voipbin-flow");
+const flow = createGoRideInboundFlow({
+  aiId: process.env.VOIPBIN_AI_ID,
+  publicBaseUrl: process.env.GORIDE_PUBLIC_ORIGIN,
+  webhookSecret: process.env.VOIPBIN_WEBHOOK_SECRET
+});
+process.stdout.write(JSON.stringify(flow, null, 2) + "\\n");
+NODE
+```
+
+Create the flow in VoIPBin using the generated JSON, then associate it with the inbound number. The flow uses the documented `answer`, `ai_talk`, `branch`, `webhook_send`, `digits_receive`, `talk` and `hangup` actions.
+
+The callback URLs are:
+
+- `POST /api/voice/voipbin/otp/start`
+- `POST /api/voice/voipbin/otp/booking`
+
+The flow sends `VOIPBIN_WEBHOOK_SECRET` in the HTTPS JSON body because VoIPBin's documented `webhook_send` action does not expose arbitrary HTTP headers. Keep the flow private to trusted administrators. Do not put this secret in a public repository or browser code. If it is exposed, rotate it immediately.
+
+## Cost and deployment reality
+
+The VoIPBin source code is open source, but that does not make a real telephone service free.
+
+- Self-hosting the complete VoIPBin stack needs a Linux x86-64 server, Docker Compose, memory, disk and network access.
+- A public Nepal telephone number and PSTN/SIP carrier connection may have charges and must be arranged through an authorized provider.
+- VoIPBin's hosted AI sessions, speech recognition and text-to-speech can incur usage charges depending on the configured providers.
+- SMS OTP delivery requires a working SMS provider and may incur per-message charges.
+
+This branch therefore provides a free-to-develop integration prototype, not a free public Ncell number or a zero-cost production telephone service. Do not advertise the number until inbound calling, Nepali speech, OTP delivery, booking creation and driver dispatch have all been tested end to end.
