@@ -13,10 +13,11 @@ const { handleAuthRoute, getNeonAuthSession, profileEmailOtp } = require("./lib/
 const { createAccountLinkingService } = require("./lib/account-linking");
 const adminAccess = require("./lib/admin-access");
 const { adminAuthUserIds } = adminAccess;
-const { isTrustedWrite, retryAfter, overLimit } = require("./lib/request-policy");
+const { isTrustedWrite, retryAfter, overLimit, clientAddress } = require("./lib/request-policy");
 const { subscriptionState } = require("./lib/subscriptions");
 const { migrationState } = require("./lib/db-health");
 const places = require("./lib/places");
+const placeAi = require("./lib/place-ai");
 const eta = require("./lib/eta");
 const matching = require("./lib/matching");
 const demand = require("./lib/demand");
@@ -1695,16 +1696,86 @@ route("DELETE", "/api/locations/mine", async ({ user }) => {
 
 /* --------------------------- assistive features --------------------------- */
 
-async function placeIndex() {
-  try {
-    const rows = await db.query(
-      "select alias, place_name, area, lat, lng, kind from place_aliases order by id"
-    );
-    return places.createPlaceIndex(rows.rows);
-  } catch {
-    // Migration 020 not applied yet: stay usable with an empty index.
-    return places.createPlaceIndex([]);
+/* Place understanding for the phone/voice system (docs/PLACE_AI.md).
+ * Read-only and offline: answered from memory before the database, sign-in and
+ * same-origin checks, so it stays up when Neon is down. Callers with the voice
+ * service token are not rate limited; anonymous callers get 120 requests a minute
+ * per address on each server instance. */
+const understandHits = new Map();
+function understandLimited(req) {
+  const expected = String(process.env.VOICE_BOOKING_WEBHOOK_SECRET || "");
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  if (expected && supplied.length === expected.length &&
+      crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) return false;
+  const now = Date.now();
+  const key = clientAddress(req) || "unknown";
+  const hit = understandHits.get(key);
+  if (!hit || now - hit.start > 60000) {
+    if (understandHits.size > 5000) understandHits.clear();
+    understandHits.set(key, { start: now, count: 1 });
+    return false;
   }
+  hit.count++;
+  return hit.count > 120;
+}
+
+async function handlePlaceUnderstand(req, res) {
+  try {
+    if (!["GET", "POST"].includes(req.method)) return sendJson(res, 405, { error: "Use GET or POST." });
+    if (understandLimited(req)) {
+      res.setHeader("Retry-After", "60");
+      return sendJson(res, 429, { error: "Too many place lookups. Please try again shortly." });
+    }
+    let body = {};
+    if (req.method === "POST") {
+      body = await readBody(req);
+    } else {
+      const params = new URL(req.url, "http://localhost").searchParams;
+      body = {
+        text: params.get("text") || params.get("q") || "",
+        pickup: params.get("pickup") || "",
+        destination: params.get("destination") || "",
+        limit: params.get("limit"),
+        near: params.get("lat") && params.get("lng") ? { lat: params.get("lat"), lng: params.get("lng") } : null
+      };
+    }
+    const text = clean(body.text, 300);
+    const pickup = clean(body.pickup, 300);
+    const destination = clean(body.destination, 300);
+    if (!text && !pickup && !destination) {
+      throw new HttpError(400, "Send text, or pickup and/or destination.");
+    }
+    const near = body.near && typeof body.near === "object" ? body.near : null;
+    const result = placeAi.understand(text ? { text } : { pickup, destination }, { limit: body.limit, near });
+    return sendJson(res, 200, result);
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error("place understanding failed:", err.message);
+    return sendJson(res, status, { error: status === 500 ? "Something went wrong on the server." : err.message });
+  }
+}
+
+// Biratnagar knowledge base (OpenStreetMap + hand-made aliases), built once per instance.
+// Order decides which coordinate wins when a name exists twice: places verified on
+// OpenStreetMap first, then place_aliases rows, then hand estimates. (The seeded
+// "Birat Medical College" row is about 9.6 km from the mapped hospital.)
+let knowledgeRows = null;
+function placeKnowledgeRows() {
+  if (!knowledgeRows) knowledgeRows = placeAi.placeIndexRows();
+  return knowledgeRows;
+}
+
+async function placeIndex() {
+  let rows = [];
+  try {
+    rows = (await db.query(
+      "select alias, place_name, area, lat, lng, kind from place_aliases order by id"
+    )).rows;
+  } catch {
+    // Migration 020 not applied yet: stay usable with the knowledge base alone.
+  }
+  const knowledge = placeKnowledgeRows();
+  return places.createPlaceIndex(knowledge.filter(row => row.verified).concat(rows, knowledge.filter(row => !row.verified)));
 }
 
 // 2. Pickup-point assistant: alias lookup, suggestions and geographic snapping.
@@ -2117,6 +2188,7 @@ const requestHandler = async (req, res) => {
     return sendJson(res, 400, { error: "Malformed request URL." });
   }
   if (!pathname.startsWith("/api/")) return serveStatic(req, res, pathname);
+  if (pathname === "/api/places/understand") return handlePlaceUnderstand(req, res);
   if (pathname !== "/api/voice/bookings" && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !isTrustedWrite(req)) {
     return sendJson(res, 403, { error: "Cross-site request rejected." });
   }

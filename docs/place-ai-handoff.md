@@ -22,7 +22,20 @@ and hand-over to a person; this side only returns matches and confidence.
   fails for any place not in that table.
 - The app map is OpenFreeMap (OpenMapTiles schema, OpenStreetMap data, ODbL).
 
-## Left to do
+## Status (December 2026)
+
+Items 1–4 below are built: see `docs/PLACE_AI.md`. Still open:
+
+- Rebuild `geo/biratnagar-places.json` from Overpass. The current file comes
+  from the Humanitarian OpenStreetMap Team's export because overpass-api.de
+  reset every connection from the build session, so it has no wards and no
+  junction-only chowks.
+- Confirm on the map the 25 landmarks still marked `approx` (Traffic Chowk,
+  Koshi Hospital, Rani Mandir…).
+- Fix the seeded `Birat Medical College` row in `place_aliases` (about 9.6 km
+  off). Bookings already use the mapped point.
+
+## Original plan
 
 1. `scripts/build-biratnagar-places.js`: query Overpass for every named feature
    in the bbox 26.38,87.20,26.56,87.36 (amenity, shop, place, tourism, leisure,

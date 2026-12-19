@@ -112,3 +112,8 @@ Use a disposable development database or a separate Neon branch for tests. Never
 
 ### Optional driver demand insights
 The driver demand-insights panel is available only to signed-in driver accounts. To enable it, configure `GEMINI_API_KEY` and a long random `GORIDE_INSIGHTS_ACCESS_TOKEN` as server-side deployment secrets. The driver supplies the private access token in the panel; it is never stored in the repository. Requests contain only up to 10 area labels and aggregate request/driver counts (0–500), not names, phone numbers, exact coordinates, or ride chat. Leave either secret unset to keep this optional feature disabled.
+
+### Biratnagar place understanding
+`POST /api/places/understand` turns a spoken or typed place description ("Rani Mandir pachhadi", "ट्राफिक चोकबाट कोशी अस्पताल") into coordinates, a confidence score and candidate places, offline and without the database. See [docs/PLACE_AI.md](docs/PLACE_AI.md) for the request and response, and how to rebuild the map data.
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL) 1.0.
