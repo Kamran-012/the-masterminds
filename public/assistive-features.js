@@ -398,7 +398,10 @@
         <button id="demandRefresh" class="secondary-btn" type="button">Refresh forecast</button>
         <div id="demandResult" class="assistive-result"><p class="fine-print">Loading demand forecast…</p></div>
       </div>`;
-    view.insertAdjacentElement("afterbegin", panel);
+    // The simple admin page tucks these tools under "More tools"; older layouts keep them on top.
+    const more = $("adminMoreToolsBody");
+    if (more) more.appendChild(panel);
+    else view.insertAdjacentElement("afterbegin", panel);
 
     panel.querySelectorAll("[data-assistive-tab]").forEach(button => {
       button.addEventListener("click", () => {
@@ -413,8 +416,14 @@
     $("matchRideId").addEventListener("keydown", event => { if (event.key === "Enter") runMatching(); });
     $("safetyScan").addEventListener("click", runSafetyScan);
     $("demandRefresh").addEventListener("click", loadDemand);
-    loadRisk();
-    loadDemand();
+    const details = $("adminMoreTools");
+    if (details && !details.open) {
+      // Only read risk and demand once someone opens the section.
+      details.addEventListener("toggle", () => { if (details.open && !panel.dataset.loaded) { panel.dataset.loaded = "1"; loadRisk(); loadDemand(); } });
+    } else {
+      loadRisk();
+      loadDemand();
+    }
   }
 
   function mountPassenger() {

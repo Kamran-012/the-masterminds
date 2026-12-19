@@ -51,3 +51,30 @@ test("staff sign in with Neon Auth and submit a separate authenticator code", ()
   assert.ok(page.slice(verify).includes('code: document.getElementById("adminCode")'));
   assert.doesNotMatch(page.slice(verify), /adminNumber|adminPassword/);
 });
+
+test("the simple admin page puts the two queues first and tucks extra tools away", () => {
+  const view = page.slice(page.indexOf('id="adminView"'));
+  const order = ["admin-today", 'id="adminApprovals"', 'id="adminWaiting"', 'id="adminRecords"', 'id="adminMoreTools"'];
+  const positions = order.map(marker => view.indexOf(marker));
+  positions.forEach((at, index) => assert.ok(at >= 0, order[index] + " is on the page"));
+  assert.deepEqual([...positions].sort((a, b) => a - b), positions, "sections appear in this order");
+  assert.match(page, /<details class="panel admin-more" id="adminMoreTools">/);
+  assert.match(page, /href="\/call\.html"/);
+});
+
+test("the queues read only through the protected admin API", () => {
+  assert.match(admin, /section: "applications", status: "pending"/);
+  assert.match(admin, /section: "applications", status: "under_review"/);
+  assert.match(admin, /section: "rides", status: "searching"/);
+  assert.match(admin, /"\/api\/admin\/rides\/" \+ encodeURIComponent\(rideId\) \+ "\/candidates"/);
+  assert.match(admin, /"\/api\/admin\/rides\/" \+ encodeURIComponent\(rideId\) \+ "\/assign", "POST"/);
+  assert.match(admin, /"\/api\/applications\/" \+ encodeURIComponent\(id\), "PATCH"/);
+  // Rejecting or asking for changes still needs a reason the driver will see.
+  assert.match(admin, /\["action_required","rejected"\]\.includes\(status\)/);
+});
+
+test("extra admin tools mount inside More tools and load only when opened", () => {
+  const assistive = read("public/assistive-features.js");
+  assert.match(assistive, /const more = \$\("adminMoreToolsBody"\);/);
+  assert.match(assistive, /details\.addEventListener\("toggle"/);
+});

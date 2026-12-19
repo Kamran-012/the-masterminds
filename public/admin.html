@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#03152F">
   <meta name="color-scheme" content="light">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="description" content="GoRide operations console for managing drivers, rides and city mobility."><title>GoRide — Operations centre</title>
+  <meta name="description" content="GoRide operations console for managing drivers, rides and city mobility."><title>GoRide — Admin</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -27,6 +27,36 @@
     body.admin-page .intro,body.admin-page .role-tabs,body.admin-page #passengerView,body.admin-page #driverView,body.admin-page footer,
     body.admin-page .prototype-pill,body.admin-page #profileBtn,body.admin-page .admin-panel { display:none!important; }
     body.admin-page #adminView { display:block!important; }
+    /* Simple admin layout: page-scoped, built on the shared ui.css tokens. */
+    body.admin-page #adminView > .panel { margin:0 0 var(--gr-space-5); }
+    .admin-glance { grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); margin-bottom:0; }
+    .admin-glance-card { display:block; min-width:0; padding:var(--gr-space-4); border:1px solid var(--gr-line); border-radius:var(--gr-radius); background:var(--gr-surface-2); color:inherit; text-decoration:none; transition:border-color var(--gr-ease),box-shadow var(--gr-ease); }
+    .admin-glance-card:hover,.admin-glance-card:focus-visible { border-color:var(--gr-line-strong); box-shadow:var(--gr-shadow-sm); }
+    .admin-glance-card.is-action.has-items { border-color:#f3b8a8; background:var(--gr-accent-soft); }
+    .admin-glance-card.is-action.has-items strong { color:var(--gr-accent); }
+    .admin-queue-help { margin:var(--gr-space-2) 0 var(--gr-space-4); font-size:var(--gr-text-sm); }
+    .admin-queue-list { display:grid; gap:var(--gr-space-3); }
+    .admin-item { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--gr-space-3); padding:var(--gr-space-4); border:1px solid var(--gr-line); border-radius:var(--gr-radius); background:var(--gr-surface); }
+    .admin-item-main { min-width:0; flex:1 1 280px; }
+    .admin-item-main strong { display:block; color:var(--gr-ink); font-size:var(--gr-text-md); }
+    .admin-item-main span { display:block; margin-top:2px; color:var(--gr-muted); font-size:var(--gr-text-sm); overflow-wrap:anywhere; }
+    .admin-item-actions { display:flex; flex-wrap:wrap; gap:var(--gr-space-2); }
+    .admin-item-actions button { min-height:40px; }
+    .admin-item-drivers { flex-basis:100%; }
+    .admin-item-drivers ul { list-style:none; margin:0; padding:0; display:grid; gap:var(--gr-space-2); }
+    .admin-item-drivers li { display:flex; align-items:center; justify-content:space-between; gap:var(--gr-space-3); padding:var(--gr-space-2) var(--gr-space-3); border-radius:var(--gr-radius-sm); background:var(--gr-surface-2); font-size:var(--gr-text-sm); }
+    .admin-queue .empty-state { padding:var(--gr-space-5); }
+    .admin-more { padding:0; }
+    .admin-more > summary { display:flex; align-items:center; gap:var(--gr-space-3); padding:var(--gr-space-5) var(--gr-space-6); cursor:pointer; list-style:none; }
+    .admin-more > summary::-webkit-details-marker { display:none; }
+    .admin-more > summary::before { content:"+"; display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:var(--gr-surface-3); color:var(--gr-ink); font-weight:700; }
+    .admin-more[open] > summary::before { content:"–"; }
+    .admin-more > summary strong,.admin-more > summary small { display:block; }
+    .admin-more > summary small { color:var(--gr-muted); font-size:var(--gr-text-xs); }
+    .admin-more #assistiveAdminPanel > .panel-heading,.admin-more #assistiveAdminPanel > .notice { display:none; }
+    .admin-more #assistiveAdminPanel { margin:0; border:0; box-shadow:none; border-top:1px solid var(--gr-line); border-radius:0; }
+    .admin-login-card label small { color:var(--gr-muted); font-weight:500; }
+    .admin-login-hint { margin:var(--gr-space-3) 0 0; color:var(--gr-muted); font-size:var(--gr-text-xs); line-height:1.5; }
   </style>
 </head>
 <body class="admin-page">
@@ -36,22 +66,23 @@
     <form id="adminLoginForm" class="admin-login-card">
       <span class="brand"><img class="brand-wordmark" src="/brand/goride-wordmark.svg" alt="GoRiDE" width="122" height="30"></span>
       <h1>GoRide Admin Portal</h1>
-      <p>Sign in with your verified staff email and authenticator app.</p>
-      <label for="adminEmail">Staff email</label>
+      <p>Staff only. You need your email, password and the 6-digit code from your authenticator app.</p>
+      <label for="adminEmail">Email</label>
       <input id="adminEmail" name="email" type="email" autocomplete="username" required>
       <label for="adminPassword">Password</label>
       <input id="adminPassword" name="password" type="password" autocomplete="current-password" maxlength="200" required>
-      <label for="adminCode">Authenticator code</label>
+      <label for="adminCode">6-digit code from your authenticator app</label>
       <input id="adminCode" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
-      <label for="adminPhone">Contact phone for first sign-in</label>
+      <label for="adminPhone">Your phone number <small>(only needed the first time)</small></label>
       <input id="adminPhone" name="phone" type="tel" autocomplete="tel" maxlength="30">
-      <button id="adminLoginSubmit" class="primary-btn btn-lg" type="submit">Sign in securely</button>
+      <button id="adminLoginSubmit" class="primary-btn btn-lg" type="submit">Sign in</button>
+      <p class="admin-login-hint">The code changes every 30 seconds. If it is refused, use the newest one and check that your phone sets its time automatically.</p>
       <div id="adminLoginMessage" role="status" aria-live="polite"></div>
     </form>
   </section>
   <header class="topbar">
-    <a class="brand" href="#" aria-label="GoRide home"><img class="brand-wordmark" src="/brand/goride-wordmark.svg" alt="GoRiDE" width="122" height="30"><small class="brand-sub">Operations</small></a>
-    <div class="topbar-right"><span class="prototype-pill"><i></i> Postgres mode</span><a class="secondary-btn" href="/" target="_blank" rel="noopener">Open GoRide app</a><button class="secondary-btn" id="signOutBtn" type="button">Sign out</button><button class="avatar" id="profileBtn" aria-label="Profile">Go</button></div>
+    <a class="brand" href="#" aria-label="GoRide home"><img class="brand-wordmark" src="/brand/goride-wordmark.svg" alt="GoRiDE" width="122" height="30"><small class="brand-sub">Admin</small></a>
+    <div class="topbar-right"><span class="prototype-pill"><i></i> Postgres mode</span><a class="secondary-btn" href="/call.html" target="_blank" rel="noopener">Phone bookings</a><a class="secondary-btn" href="/" target="_blank" rel="noopener">Open rider app</a><button class="secondary-btn" id="signOutBtn" type="button">Sign out</button><button class="avatar" id="profileBtn" aria-label="Profile">Go</button></div>
   </header>
 
   <main class="shell">
@@ -123,43 +154,61 @@
     </section>
 
     <section id="adminView" class="view">
-      <section class="panel admin-ops-panel">
-        <div class="panel-heading"><div><p class="eyebrow">LIVE OPERATIONS</p><h2>Company overview</h2></div><div class="admin-ops-tools"><span id="adminOpsUpdated" class="admin-ops-updated">Loading live data…</span><button type="button" id="adminOpsRefresh" class="secondary-btn">Refresh</button></div></div>
+      <section class="panel admin-ops-panel admin-today">
+        <div class="panel-heading"><div><p class="eyebrow">TODAY</p><h2>What needs you</h2></div><div class="admin-ops-tools"><span id="adminOpsUpdated" class="admin-ops-updated">Loading live data…</span><button type="button" id="adminOpsRefresh" class="secondary-btn">Refresh</button></div></div>
         <div id="adminOpsError" class="admin-ops-error" role="status" aria-live="polite" hidden></div>
-        <div class="admin-ops-metrics">
-          <article><small>All accounts</small><strong id="opsUsers">—</strong><span id="opsRoles">Passengers / drivers</span></article>
-          <article><small>Drivers online</small><strong id="opsOnlineDrivers">—</strong><span id="opsDrivers">Registered drivers</span></article>
-          <article><small>Active rides</small><strong id="opsActiveRides">—</strong><span id="opsRideBreakdown">Searching / accepted</span></article>
-          <article><small>Completed rides</small><strong id="opsCompletedRides">—</strong><span id="opsFare">Completed gross fare</span></article>
-          <article><small>Applications pending</small><strong id="opsPendingApps">—</strong><span id="opsAppBreakdown">Review queue</span></article>
-          <article><small>Commission recorded</small><strong id="opsCommission">—</strong><span>Completed rides only</span></article>
+        <div class="admin-ops-metrics admin-glance">
+          <a href="#adminApprovals" class="admin-glance-card is-action"><small>Drivers to approve</small><strong id="opsPendingApps">—</strong><span id="opsAppBreakdown">Waiting for your decision</span></a>
+          <a href="#adminWaiting" class="admin-glance-card is-action"><small>Riders waiting for a driver</small><strong id="opsSearching">—</strong><span id="opsRideBreakdown">No driver yet</span></a>
+          <a href="#adminRecords" class="admin-glance-card" data-jump-section="rides"><small>Rides on the road</small><strong id="opsActiveRides">—</strong><span id="opsOnlineDrivers">— drivers online</span></a>
+          <a href="#adminRecords" class="admin-glance-card" data-jump-section="rides" data-jump-status="completed"><small>Rides completed</small><strong id="opsCompletedRides">—</strong><span id="opsFare">NPR 0 in fares</span></a>
         </div>
+      </section>
+
+      <section class="panel admin-queue" id="adminApprovals">
+        <div class="panel-heading"><div><p class="eyebrow">STEP 1</p><h2>Drivers waiting for approval</h2></div><span class="count-badge" id="approvalCount">0</span></div>
+        <p class="admin-queue-help">Check the licence and vehicle, then approve. Approved drivers can go online and take rides.</p>
+        <div id="approvalList" class="admin-queue-list" aria-live="polite"><p class="fine-print">Loading…</p></div>
+      </section>
+
+      <section class="panel admin-queue" id="adminWaiting">
+        <div class="panel-heading"><div><p class="eyebrow">STEP 2</p><h2>Riders waiting for a driver</h2></div><span class="count-badge" id="waitingCount">0</span></div>
+        <p class="admin-queue-help">Most rides are picked up by drivers on their own. If one waits too long, find a nearby driver and assign it.</p>
+        <div id="waitingList" class="admin-queue-list" aria-live="polite"><p class="fine-print">Loading…</p></div>
+      </section>
+
+      <section class="panel admin-ops-panel" id="adminRecords">
+        <div class="panel-heading"><div><p class="eyebrow">RECORDS</p><h2>All people and rides</h2></div></div>
         <div class="admin-ops-toolbar">
-          <div class="admin-ops-tabs" role="tablist" aria-label="Operations data">
-            <button type="button" class="active" data-ops-section="users">Users</button>
+          <div class="admin-ops-tabs" role="tablist" aria-label="Records">
+            <button type="button" class="active" data-ops-section="users">People</button>
             <button type="button" data-ops-section="rides">Rides</button>
             <button type="button" data-ops-section="applications">Driver applications</button>
-            <button type="button" data-ops-section="activity">Activity log</button>
+            <button type="button" data-ops-section="activity">History</button>
           </div>
           <div class="admin-ops-filters">
-            <input id="adminOpsSearch" type="search" placeholder="Search records…" aria-label="Search admin records">
-            <select id="adminOpsStatus" aria-label="Filter by status">
-              <option value="">All roles / statuses</option>
+            <input id="adminOpsSearch" type="search" placeholder="Search by name, phone or place" aria-label="Search records">
+            <select id="adminOpsStatus" aria-label="Show only">
+              <option value="">Show all</option>
             </select>
           </div>
         </div>
         <div class="admin-ops-table-wrap">
           <table class="admin-ops-table">
-            <thead id="adminOpsHead"><tr><th>Account</th><th>Contact</th><th>Role</th><th>Joined</th></tr></thead>
+            <thead id="adminOpsHead"><tr><th>Name</th><th>Contact</th><th>Type</th><th>Joined</th></tr></thead>
             <tbody id="adminOpsRows"><tr><td colspan="4">Loading…</td></tr></tbody>
           </table>
         </div>
         <div class="admin-ops-footer"><span id="adminOpsCount">—</span><div><button type="button" class="secondary-btn" id="adminOpsPrev" disabled>Previous</button><span id="adminOpsPage">Page 1</span><button type="button" class="secondary-btn" id="adminOpsNext" disabled>Next</button></div></div>
-        <p class="admin-ops-privacy">Operational records only. Password hashes, authentication tokens, OTP codes, and private session secrets are never exposed in this dashboard.</p>
       </section>
+
+      <details class="panel admin-more" id="adminMoreTools">
+        <summary><span><strong>More tools</strong><small>Safety checks, fraud signals and demand forecast</small></span></summary>
+        <div id="adminMoreToolsBody"></div>
+      </details>
+
       <section class="panel admin-panel"><div class="panel-heading"><div><p class="eyebrow">COMPANY CONTROL CENTRE</p><h2>Admin overview</h2></div><span class="round-icon">⚙</span></div>
         <div class="notice"><strong>Driver application review</strong><span>Review submitted driver details, request corrections, approve or reject applications. Decisions are stored in the shared database.</span></div>
-        
         <div class="table-heading"><div><h3>Driver applications</h3><p>Open each application, review submitted details and record a decision.</p></div><span class="pending-label">0 pending</span></div>
         <div class="admin-filters">
           <input id="applicationSearch" type="search" placeholder="Search name, phone, vehicle or application ID" aria-label="Search driver applications">
@@ -168,7 +217,6 @@
           </select>
         </div>
         <div class="table-scroll"><table><thead><tr><th>Applicant</th><th>Vehicle</th><th>Application status</th><th>Actions</th></tr></thead><tbody id="applicationRows"><tr><td colspan="4">No applications submitted yet.</td></tr></tbody></table></div>
-        <div class="admin-bottom"><div><span class="round-icon">✓</span><div><strong>Review history</strong><small>Every admin status change is recorded in the application timeline.</small></div></div><span class="fine-print">Local demo records only</span></div>
       </section>
     </section>
 
