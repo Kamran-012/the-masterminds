@@ -77,3 +77,38 @@ test("extra admin tools mount inside More tools and load only when opened", () =
   assert.match(assistive, /const more = \$\("adminMoreToolsBody"\);/);
   assert.match(assistive, /details\.addEventListener\("toggle"/);
 });
+
+test("trends feed the revenue and ride charts, admin-only and day-bucketed in Nepal time", () => {
+  const start = server.indexOf('route("GET", "/api/admin/trends"');
+  assert.ok(start >= 0, "trends route exists");
+  const route = server.slice(start, server.indexOf("\n});", start));
+  assert.match(route, /user\.role !== "admin"/);
+  assert.match(route, /\[7, 14, 30, 90\]\.includes\(asked\)/);
+  assert.match(route, /Asia\/Kathmandu/);
+  assert.match(route, /generate_series/);
+  assert.doesNotMatch(route, /password_hash|otp_hash|token_hash|passenger_phone|driver_phone/);
+  assert.match(admin, /"\/api\/admin\/trends\?days="/);
+  assert.match(admin, /loadTrends\(!state\.trends\)\.catch\(chartError\)/, "a chart failure never blocks the queues");
+});
+
+test("charts have a legend, a table view and keyboard reading", () => {
+  for (const id of ["revenueChart", "rideChart", "revenueTable", "rideTable"]) assert.ok(page.includes('id="' + id + '"'), id);
+  assert.equal((page.match(/class="adm-legend"/g) || []).length, 2);
+  assert.equal((page.match(/View as table/g) || []).length, 2);
+  assert.match(admin, /ArrowLeft/);
+  assert.match(page, /href="\/admin\.css"/);
+  assert.match(read("public/admin.css"), /prefers-reduced-motion: reduce/);
+});
+
+test("admin type is self-hosted Barlow and plates render from the vehicle number", () => {
+  const css = read("public/admin.css");
+  for (const file of ["barlow-latin-400-normal", "barlow-condensed-latin-700-normal"]) {
+    assert.match(css, new RegExp("/fonts/barlow/" + file + "\\.woff2"));
+    assert.ok(fs.existsSync(path.join(__dirname, "..", "public/fonts/barlow", file + ".woff2")), file + " is shipped");
+  }
+  assert.ok(fs.existsSync(path.join(__dirname, "..", "public/fonts/barlow/OFL.txt")), "font licence ships with the fonts");
+  assert.match(server, /"\.woff2": "font\/woff2"/);
+  assert.doesNotMatch(page, /fonts\.googleapis\.com/);
+  assert.match(admin, /function plate\(number\)/);
+  assert.match(admin, /aria-label="Number plate '\+esc\(raw\)/);
+});

@@ -57,6 +57,7 @@ const types = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
   ".apk": "application/vnd.android.package-archive"
 };
 
@@ -835,6 +836,71 @@ route("GET", "/api/admin/overview", async ({ user, req }) => {
     limit,
     total,
     rows: rows.map(({ total: _total, ...row }) => row)
+  };
+});
+
+/** GET /api/admin/trends?days=14: one row per day (Nepal time) for the admin charts.
+ * Ride counts are grouped by the day a ride was requested; fares by the day a trip was completed. */
+route("GET", "/api/admin/trends", async ({ user, req }) => {
+  if (user.role !== "admin") throw new HttpError(403, "Only an admin can view the operations console.");
+  const url = new URL(req.url, "http://localhost");
+  const asked = Number.parseInt(url.searchParams.get("days") || "14", 10);
+  const days = [7, 14, 30, 90].includes(asked) ? asked : 14;
+  const result = await db.query(
+    `with days as (
+       select generate_series(
+                (now() at time zone 'Asia/Kathmandu')::date - ($1::int - 1),
+                (now() at time zone 'Asia/Kathmandu')::date,
+                interval '1 day')::date as day
+     ),
+     requested as (
+       select (created_at at time zone 'Asia/Kathmandu')::date as day,
+              count(*)::int as requested,
+              count(*) filter (where status = 'completed')::int as completed,
+              count(*) filter (where status in ('cancelled', 'declined'))::int as cancelled
+         from rides
+        where created_at >= now() - make_interval(days => $1::int + 1)
+        group by 1
+     ),
+     earned as (
+       select (completed_at at time zone 'Asia/Kathmandu')::date as day,
+              coalesce(sum(fare), 0)::bigint as fare,
+              coalesce(sum(commission), 0)::bigint as commission,
+              coalesce(sum(driver_earning), 0)::bigint as driver_earning,
+              count(*)::int as trips
+         from rides
+        where status = 'completed' and completed_at >= now() - make_interval(days => $1::int + 1)
+        group by 1
+     )
+     select to_char(d.day, 'YYYY-MM-DD') as day,
+            coalesce(r.requested, 0) as requested,
+            coalesce(r.completed, 0) as completed,
+            coalesce(r.cancelled, 0) as cancelled,
+            coalesce(e.fare, 0) as fare,
+            coalesce(e.commission, 0) as commission,
+            coalesce(e.driver_earning, 0) as driver_earning,
+            coalesce(e.trips, 0) as trips
+       from days d
+       left join requested r on r.day = d.day
+       left join earned e on e.day = d.day
+      order by d.day`,
+    [days]
+  );
+  return {
+    generatedAt: new Date().toISOString(),
+    days,
+    timezone: "Asia/Kathmandu",
+    series: result.rows.map(row => ({
+      day: row.day,
+      requested: Number(row.requested),
+      completed: Number(row.completed),
+      cancelled: Number(row.cancelled),
+      open: Math.max(0, Number(row.requested) - Number(row.completed) - Number(row.cancelled)),
+      fare: Number(row.fare),
+      commission: Number(row.commission),
+      driverEarning: Number(row.driver_earning),
+      trips: Number(row.trips)
+    }))
   };
 });
 
@@ -3235,7 +3301,7 @@ function serveStatic(req, res, pathname) {
     // picked up at once; images and icons may be cached for a day.
     const ext = path.extname(filePath);
     const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
-    const cacheControl = [".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".gif"].includes(ext) ? "public, max-age=86400" : "no-cache";
+    const cacheControl = [".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".gif", ".woff2"].includes(ext) ? "public, max-age=86400" : "no-cache";
     const headers = { "Content-Type": types[ext] || "application/octet-stream", "Cache-Control": cacheControl, ETag: etag };
     if (req.headers["if-none-match"] === etag) {
       res.writeHead(304, headers);
