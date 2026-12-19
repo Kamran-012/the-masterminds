@@ -49,7 +49,8 @@ async function main() {
     "027_any_verified_account_can_book",
     "028_user_profile_photo",
     "029_security_controls",
-    "030_trip_options"
+    "030_trip_options",
+    "033_birat_medical_coords"
   ];
   const expectedIndexes = [
     "admin_grants_expiry",
@@ -145,6 +146,10 @@ async function main() {
     name => !foundAssistiveTables.has(name)
   );
   const placeSeed = await db.query("select count(*)::int as count from place_aliases");
+  // 020 seeded Birat Medical College about 9.6 km south of the hospital; 033 moves it.
+  const staleBiratMedical = await db.query(
+    "select alias from place_aliases where place_name = 'Birat Medical College' and lat = 26.4378 and lng = 87.2881 order by alias"
+  );
   const lifecycleColumns = await db.query(
     "select column_name from information_schema.columns where table_schema = 'public' and table_name = 'rides' and column_name = any($1::text[])",
     [["arrived_at", "started_at"]]
@@ -169,6 +174,7 @@ async function main() {
     ...missingAccountLinkTables.map(name => `table ${name}`),
     ...missingAssistiveTables.map(name => `table ${name}`),
     ...(placeSeed.rows[0].count < 1 ? ["place_aliases seed rows"] : []),
+    ...staleBiratMedical.rows.map(row => `place_aliases '${row.alias}' still at the old Birat Medical College coordinate`),
     ...unvalidated.rows.map(row => `unvalidated constraint ${row.conname}`)
   ];
   if (problems.length || applied.rows.length !== migrations.total) {

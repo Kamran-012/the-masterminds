@@ -90,7 +90,7 @@ async function main() {
   // Pickup-point aliases: the migration seeds the base set; add one extra landmark.
   await client.query(
     `insert into place_aliases (alias, place_name, area, lat, lng, kind)
-     values ('campus gate', 'Birat Medical College', 'Biratnagar', 26.4378, 87.2881, 'landmark')
+     values ('campus gate', 'Birat Medical College', 'Biratnagar', 26.52338, 87.27892, 'landmark')
      on conflict (alias) do nothing`
   );
 
