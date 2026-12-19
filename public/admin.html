@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#03152F">
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="GoRide operations console for managing drivers, rides and city mobility."><title>GoRide — Operations centre</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="/ui.css">
+  <style>
+    /* Admin gate: show the login card until an admin session is confirmed. */
+    body.admin-page:not(.admin-authenticated) .topbar,
+    body.admin-page:not(.admin-authenticated) .shell,
+    body.admin-page:not(.admin-authenticated) dialog { display:none!important; }
+    body.admin-page.admin-authenticated #adminLoginGate { display:none!important; }
+    body.admin-page .intro,body.admin-page .role-tabs,body.admin-page #passengerView,body.admin-page #driverView,body.admin-page footer,
+    body.admin-page .prototype-pill,body.admin-page #profileBtn,body.admin-page .admin-panel { display:none!important; }
+    body.admin-page #adminView { display:block!important; }
+  </style>
+</head>
+<body class="admin-page">
+  <div id="map-bg" class="map-bg" aria-hidden="true"></div>
+  <style>.map-bg{position:fixed;inset:0;z-index:-2}</style>
+  <section id="adminLoginGate" class="admin-login-gate">
+    <form id="adminLoginForm" class="admin-login-card">
+      <span class="brand"><img class="brand-wordmark" src="/brand/goride-wordmark.svg" alt="GoRiDE" width="122" height="30"></span>
+      <h1>GoRide Admin Portal</h1>
+      <p>Sign in with your verified staff email and authenticator app.</p>
+      <label for="adminEmail">Staff email</label>
+      <input id="adminEmail" name="email" type="email" autocomplete="username" required>
+      <label for="adminPassword">Password</label>
+      <input id="adminPassword" name="password" type="password" autocomplete="current-password" maxlength="200" required>
+      <label for="adminCode">Authenticator code</label>
+      <input id="adminCode" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+      <label for="adminPhone">Contact phone for first sign-in</label>
+      <input id="adminPhone" name="phone" type="tel" autocomplete="tel" maxlength="30">
+      <button id="adminLoginSubmit" class="primary-btn btn-lg" type="submit">Sign in securely</button>
+      <div id="adminLoginMessage" role="status" aria-live="polite"></div>
+    </form>
+  </section>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="GoRide home"><img class="brand-wordmark" src="/brand/goride-wordmark.svg" alt="GoRiDE" width="122" height="30"><small class="brand-sub">Operations</small></a>
+    <div class="topbar-right"><span class="prototype-pill"><i></i> Postgres mode</span><a class="secondary-btn" href="/" target="_blank" rel="noopener">Open GoRide app</a><button class="secondary-btn" id="signOutBtn" type="button">Sign out</button><button class="avatar" id="profileBtn" aria-label="Profile">Go</button></div>
+  </header>
+
+  <main class="shell">
+    <section class="intro">
+      <div><p class="eyebrow">YOUR CITY. YOUR RIDE.</p><h1>Move freely.<br><span>Go anywhere.</span></h1><p class="intro-copy">A simple way to get where you're going.</p></div>
+      <div class="intro-stat"><span class="stat-icon">↗</span><div><strong>Ride smarter</strong><small>Book, track and travel</small></div></div>
+    </section>
+
+    <nav class="role-tabs" aria-label="Choose application view">
+      <button class="role-tab active" data-view="passenger"><span>⌖</span> Passenger</button>
+      <button class="role-tab" data-view="driver"><span>▣</span> Driver</button>
+      <button class="role-tab" data-view="admin"><span>⚙</span> Admin</button>
+    </nav>
+
+    <section id="passengerView" class="view active">
+      <div class="content-grid">
+        <section class="panel booking-panel">
+          <div class="panel-heading"><div><p class="eyebrow">PASSENGER</p><h2>Where to?</h2></div><span class="round-icon">⌖</span></div>
+          <form id="bookingForm">
+            <label class="field-label" for="pickup">Pickup location</label>
+            <div class="input-wrap"><span class="field-dot pickup-dot"></span><input id="pickup" value="Biratnagar, Traffic Chowk" required></div>
+            <div class="route-line"></div>
+            <label class="field-label" for="destination">Destination</label>
+            <div class="input-wrap"><span class="field-dot destination-dot"></span><input id="destination" placeholder="Enter your destination" required></div>
+            <div class="form-row">
+              <div><label class="field-label" for="vehicleType">Ride type</label><select id="vehicleType"><option value="Bike">Bike</option><option value="Auto">Auto / E-rickshaw</option><option value="Car">Car</option></select></div>
+              <div><label class="field-label" for="paymentMethod">Payment</label><select id="paymentMethod"><option>Cash</option><option>Digital payment</option></select></div>
+            </div>
+            <label class="preference-row" style="display:flex;align-items:flex-start;gap:9px;margin-top:14px;font-size:12px;color:#536177"><input id="preferFemaleDriver" type="checkbox" style="margin-top:2px"><span><strong>Optional preference:</strong> Prefer a female driver for this nighttime trip, if one is available and verified.</span></label>
+            <div class="estimate"><div><small>Estimated fare</small><strong id="fare">NPR 120–160</strong></div><span>Indicative only</span></div>
+            <button class="primary-btn" type="submit">Find a ride <span>→</span></button>
+            <p class="fine-print">Ride requests are shared with approved drivers who are online. Fares are estimates; GoRide does not process payment.</p>
+          </form>
+          <div id="rideStatus" class="status-box" aria-live="polite">Enter a destination to preview a ride request.</div>
+        </section>
+
+        <section class="panel map-panel">
+          <div class="map-top"><div><p class="eyebrow">LIVE MAP PREVIEW</p><h2>Nearby drivers</h2></div><span class="live-badge"><i></i> GPS when available</span></div>
+          <div class="map-art" role="img" aria-label="Illustrative map preview showing nearby driver markers">
+            <div class="map-grid"></div><div class="road road-a"></div><div class="road road-b"></div><div class="road road-c"></div><div class="road road-d"></div>
+            <span class="map-label label-one">TRAFFIC CHOWK</span><span class="map-label label-two">MAIN ROAD</span><span class="map-label label-three">BUS PARK</span>
+            <span class="driver-marker d1">●</span><span class="driver-marker d2">●</span><span class="driver-marker d3">●</span><span class="you-marker"><span></span></span>
+            <div class="map-legend"><span><i class="legend-you"></i>You</span><span><i class="legend-driver"></i>Available driver</span></div>
+          </div>
+          <div class="nearby-summary"><div class="nearby-icon">⌖</div><div><strong>Driver locations</strong><small>Approved drivers appear when GPS sharing is active</small></div><span class="chevron">›</span></div>
+        </section>
+      </div>
+      <section class="feature-strip"><div><b>01</b><span><strong>Choose your ride</strong><small>Set pickup and destination</small></span></div><div><b>02</b><span><strong>Meet your driver</strong><small>See driver and ride details</small></span></div><div><b>03</b><span><strong>Reach safely</strong><small>Complete your trip</small></span></div></section>
+    </section>
+
+    <section id="driverView" class="view">
+      <div class="content-grid">
+        <section class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">DRIVER PORTAL</p><h2>Driver centre</h2></div><span class="round-icon">▣</span></div>
+          <div class="approval-banner"><span class="approval-icon">✓</span><div><strong>Driver onboarding</strong><small>Driver approval is required before accepting passenger requests.</small></div></div>
+          <div class="driver-status-row"><div><strong>Availability</strong><small>Choose whether you can receive ride requests.</small></div><button id="availabilityToggle" class="toggle" aria-pressed="false"><span></span></button></div>
+          <div class="availability-label"><span id="availabilityDot"></span><strong id="availabilityText">Offline</strong><small id="availabilityHelp">You won't receive requests.</small></div>
+          <h3 class="subheading">Driver checklist</h3>
+          <ul class="check-list"><li><span>✓</span> Profile and contact details</li><li><span>✓</span> Driving licence information</li><li><span>✓</span> Vehicle registration details</li><li><span class="pending">○</span> Admin approval <em>Required</em></li></ul>
+          <button class="secondary-btn" id="driverApply">Complete driver registration / View application</button>
+        </section>
+        <section class="panel driver-suggestion-panel" id="driverSuggestionPanel" aria-live="polite">
+          <div class="suggestion-heading"><div><p class="eyebrow">SMART DRIVER ASSISTANT</p><h2>Driver suggestions</h2></div><span class="suggestion-pulse">AUTO</span></div>
+          <div id="driverSuggestionContent"><strong>Preparing your suggestions…</strong><p>Suggestions update from shared ride requests and recent driver location signals.</p></div>
+          <p class="suggestion-footnote">These are estimates from recent GoRide requests and location pings, not city-wide demand predictions.</p>
+        </section>
+        <section class="panel request-panel"><div class="map-top"><div><p class="eyebrow">RIDE REQUESTS</p><h2>Incoming requests</h2></div><span class="count-badge" id="requestCount">0</span></div><div id="requestEmpty" class="empty-state"><span class="empty-symbol">⌁</span><strong>No requests yet</strong><p>Go online after approval to receive matching passenger requests.</p></div><div id="requestCard" class="request-card hidden"><div class="request-top"><strong>New ride request</strong><span class="new-tag">NEW</span></div><p><b>Pickup</b><span>Traffic Chowk, Biratnagar</span></p><p><b>Drop-off</b><span>Biratnagar Bus Park</span></p><div class="request-fare"><span>Estimated fare</span><strong>NPR 140</strong></div><div class="button-row"><button id="rejectRide" class="secondary-btn">Decline</button><button id="acceptRide" class="primary-btn">Accept ride</button></div></div><div id="activeRide" class="active-ride hidden"><span class="live-badge"><i></i> Ride accepted</span><h3>Passenger pickup</h3><p>Traffic Chowk → Biratnagar Bus Park</p><button id="completeRide" class="primary-btn">Complete ride</button></div></section>
+      </div>
+    </section>
+
+    <section id="adminView" class="view">
+      <section class="panel admin-ops-panel">
+        <div class="panel-heading"><div><p class="eyebrow">LIVE OPERATIONS</p><h2>Company overview</h2></div><div class="admin-ops-tools"><span id="adminOpsUpdated" class="admin-ops-updated">Loading live data…</span><button type="button" id="adminOpsRefresh" class="secondary-btn">Refresh</button></div></div>
+        <div id="adminOpsError" class="admin-ops-error" role="status" aria-live="polite" hidden></div>
+        <div class="admin-ops-metrics">
+          <article><small>All accounts</small><strong id="opsUsers">—</strong><span id="opsRoles">Passengers / drivers</span></article>
+          <article><small>Drivers online</small><strong id="opsOnlineDrivers">—</strong><span id="opsDrivers">Registered drivers</span></article>
+          <article><small>Active rides</small><strong id="opsActiveRides">—</strong><span id="opsRideBreakdown">Searching / accepted</span></article>
+          <article><small>Completed rides</small><strong id="opsCompletedRides">—</strong><span id="opsFare">Completed gross fare</span></article>
+          <article><small>Applications pending</small><strong id="opsPendingApps">—</strong><span id="opsAppBreakdown">Review queue</span></article>
+          <article><small>Commission recorded</small><strong id="opsCommission">—</strong><span>Completed rides only</span></article>
+        </div>
+        <div class="admin-ops-toolbar">
+          <div class="admin-ops-tabs" role="tablist" aria-label="Operations data">
+            <button type="button" class="active" data-ops-section="users">Users</button>
+            <button type="button" data-ops-section="rides">Rides</button>
+            <button type="button" data-ops-section="applications">Driver applications</button>
+            <button type="button" data-ops-section="activity">Activity log</button>
+          </div>
+          <div class="admin-ops-filters">
+            <input id="adminOpsSearch" type="search" placeholder="Search records…" aria-label="Search admin records">
+            <select id="adminOpsStatus" aria-label="Filter by status">
+              <option value="">All roles / statuses</option>
+            </select>
+          </div>
+        </div>
+        <div class="admin-ops-table-wrap">
+          <table class="admin-ops-table">
+            <thead id="adminOpsHead"><tr><th>Account</th><th>Contact</th><th>Role</th><th>Joined</th></tr></thead>
+            <tbody id="adminOpsRows"><tr><td colspan="4">Loading…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="admin-ops-footer"><span id="adminOpsCount">—</span><div><button type="button" class="secondary-btn" id="adminOpsPrev" disabled>Previous</button><span id="adminOpsPage">Page 1</span><button type="button" class="secondary-btn" id="adminOpsNext" disabled>Next</button></div></div>
+        <p class="admin-ops-privacy">Operational records only. Password hashes, authentication tokens, OTP codes, and private session secrets are never exposed in this dashboard.</p>
+      </section>
+      <section class="panel admin-panel"><div class="panel-heading"><div><p class="eyebrow">COMPANY CONTROL CENTRE</p><h2>Admin overview</h2></div><span class="round-icon">⚙</span></div>
+        <div class="notice"><strong>Driver application review</strong><span>Review submitted driver details, request corrections, approve or reject applications. Decisions are stored in the shared database.</span></div>
+        
+        <div class="table-heading"><div><h3>Driver applications</h3><p>Open each application, review submitted details and record a decision.</p></div><span class="pending-label">0 pending</span></div>
+        <div class="admin-filters">
+          <input id="applicationSearch" type="search" placeholder="Search name, phone, vehicle or application ID" aria-label="Search driver applications">
+          <select id="applicationStatusFilter" aria-label="Filter applications by status">
+            <option value="all">All statuses</option><option value="pending">Pending</option><option value="under_review">Under review</option><option value="action_required">Action required</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="suspended">Suspended</option>
+          </select>
+        </div>
+        <div class="table-scroll"><table><thead><tr><th>Applicant</th><th>Vehicle</th><th>Application status</th><th>Actions</th></tr></thead><tbody id="applicationRows"><tr><td colspan="4">No applications submitted yet.</td></tr></tbody></table></div>
+        <div class="admin-bottom"><div><span class="round-icon">✓</span><div><strong>Review history</strong><small>Every admin status change is recorded in the application timeline.</small></div></div><span class="fine-print">Local demo records only</span></div>
+      </section>
+    </section>
+
+    <footer><span>© 2026 GoRide · Local MVP</span><span>Built for a better way to move.</span></footer>
+  </main>
+
+  <dialog id="applicationReviewDialog" class="modal review-modal">
+    <form method="dialog"><button class="modal-close" aria-label="Close">×</button></form>
+    <div id="applicationReviewContent"></div>
+  </dialog>
+  <dialog id="profileDialog" class="modal"><form method="dialog"><button class="modal-close" aria-label="Close">×</button><p class="eyebrow">ACCOUNT PREVIEW</p><h2>Welcome to GoRide</h2><p>GoRide uses secure email sign-in and a shared PostgreSQL database. Driver subscriptions are recorded as selections only; no payment is collected or verified.</p><button class="primary-btn">Got it</button></form></dialog>
+  <dialog id="applicationDialog" class="modal"><form id="applicationForm"><button type="button" class="modal-close" id="closeApplication" aria-label="Close">×</button><p class="eyebrow">DRIVER ONBOARDING</p><h2>Driver application</h2><p class="modal-copy">Provide only the details required for driver review. Application details are visible to authorized GoRide administrators; never submit bank or card information here.</p><label class="field-label" for="driverName">Full name</label><input id="driverName" placeholder="Your name" required><label class="field-label" for="driverPhone">Phone number</label><input id="driverPhone" placeholder="98XXXXXXXX" required><label class="field-label" for="driverLicense">Driving licence number</label><input id="driverLicense" required maxlength="40" placeholder="Fictional licence number">
+<label class="field-label" for="driverVehicleNumber">Vehicle registration number</label><input id="driverVehicleNumber" required maxlength="30" placeholder="Example: Ko 1 Pa 1234">
+<label class="field-label" for="driverVehicle">Vehicle type</label><select id="driverVehicle"><option>Bike</option><option>Auto / E-rickshaw</option><option>Car</option></select>
+<label class="field-label" for="driverVehicleModel">Vehicle model</label><input id="driverVehicleModel" required maxlength="60" placeholder="Vehicle model">
+<label class="field-label" for="driverVehicleColor">Vehicle colour</label><input id="driverVehicleColor" required maxlength="30" placeholder="Vehicle colour">
+<fieldset class="subscription-picker"><legend class="field-label">Choose a driver subscription</legend>
+<label class="subscription-option"><input type="radio" name="driverSubscription" value="daily" required><span><strong>Daily</strong><b>NPR 40</b><small>Valid for 1 day</small></span></label>
+<label class="subscription-option"><input type="radio" name="driverSubscription" value="weekly"><span><strong>Weekly</strong><b>NPR 250</b><small>Valid for 7 days</small></span></label>
+<label class="subscription-option"><input type="radio" name="driverSubscription" value="monthly"><span><strong>Monthly</strong><b>NPR 900</b><small>Valid for 30 days</small></span></label>
+<label class="subscription-option demo-plan"><input type="radio" name="driverSubscription" value="demo_free"><span><strong>Free demo</strong><b>NPR 0</b><small>For testing only · no payment</small></span></label>
+</fieldset><p class="fine-print">Subscription selection is a demo only. Online payment and automatic renewal are not connected yet.</p>
+<button class="primary-btn" type="submit">Submit application</button><p id="applicationMessage" class="fine-print" aria-live="polite"></p></form></dialog>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="/ride-pricing.js"></script>
+  <script src="app.js"></script>
+  <script src="local-features.js"></script>
+  <script src="admin-console.js"></script>
+  <script src="assistive-features.js"></script>
+  <script>
+    document.getElementById("adminLoginForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = document.getElementById("adminLoginSubmit");
+      const message = document.getElementById("adminLoginMessage");
+      button.disabled = true; message.textContent = "";
+      try {
+        const signIn = await fetch("/api/auth/neon/sign-in/email", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: document.getElementById("adminEmail").value.trim(),
+            password: document.getElementById("adminPassword").value
+          })
+        });
+        if (!signIn.ok) throw new Error("Staff sign-in failed. Check your email and password.");
+        const response = await fetch("/api/admin/login", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            code: document.getElementById("adminCode").value.trim(),
+            phone: document.getElementById("adminPhone").value.trim()
+          })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "Admin sign-in failed.");
+        location.reload();
+      } catch (error) {
+        message.textContent = error.message || "Sign-in failed. Please try again.";
+      } finally { button.disabled = false; }
+    });
+  </script>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
+  <script>
+  (function(){var el=document.getElementById('map-bg');if(!el||!window.maplibregl)return;var map=new maplibregl.Map({container:el,style:'https://tiles.openfreemap.org/styles/positron',center:[87.2718,26.4525],zoom:13.4,pitch:0,bearing:0,interactive:false,attributionControl:false});map.addControl(new maplibregl.AttributionControl({compact:false}),'bottom-right');})();
+  </script>
+</body>
+</html>
