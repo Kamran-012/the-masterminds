@@ -14,6 +14,7 @@ test("creates a Nepali-only inbound flow with OTP verification", () => {
   assert.equal(flow.actions[1].type, "ai_talk");
   assert.equal(flow.actions[1].option.assistance_id, "7f2c1c10-2b91-4d70-9f4a-9c9f1e8a1001");
   assert.equal(flow.actions.filter(action => action.type === "digits_receive" && action.option.length === 6).length, 5);
+  assert.ok(flow.actions.some(action => action.type === "branch" && action.option.variable === "ok" && action.option.default_target_id === "7f2c1c10-2b91-4d70-9f4a-9c9f1e8a0019"));
   assert.equal(flow.actions.filter(action => action.option?.uri?.endsWith("/api/voice/voipbin/otp/booking")).length, 5);
   const branches = flow.actions.filter(action => action.type === "branch");
   const ids = new Set(flow.actions.map(action => action.id).filter(Boolean));
