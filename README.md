@@ -93,7 +93,7 @@ New users can create Passenger or Driver accounts through `/auth.html`. Admin is
 ## Important limitations
 
 - Subscription selection is stored, but no payment gateway, payment verification or subscription-expiry enforcement is connected.
-- Driver suggestions are based on live database records available to the app; they are not Gemini-generated city-wide forecasts.
+- Driver hotspot suggestions come from GoRide's own ride history and waiting requests (plus labelled sample trips while history is thin); they are not city-wide forecasts.
 - Public map tiles and GPS/geocoding services have usage limits and are not guaranteed production infrastructure.
 - The application does not yet provide production-grade dispatch, push notifications, emergency response, route navigation, refunds or verified driver payouts.
 - Do not use real identity, licence, financial or passenger data until the deployment has completed a security and privacy review.
@@ -112,6 +112,9 @@ Use a disposable development database or a separate Neon branch for tests. Never
 
 ### Optional driver demand insights
 The driver demand-insights panel is available only to signed-in driver accounts. To enable it, configure `GEMINI_API_KEY` and a long random `GORIDE_INSIGHTS_ACCESS_TOKEN` as server-side deployment secrets. The driver supplies the private access token in the panel; it is never stored in the repository. Requests contain only up to 10 area labels and aggregate request/driver counts (0–500), not names, phone numbers, exact coordinates, or ride chat. Leave either secret unset to keep this optional feature disabled.
+
+### Driver hotspots and ride pooling
+Drivers see the busiest areas for the next hour and waiting riders who can share one auto or car, in English or Nepali. A local retrieval step over GoRide's own ride history picks the evidence, and Gemini (`GEMINI_API_KEY`) explains and orders only those areas; without a key the rules answer is shown. While ride history is thin, labelled sample trips are used in memory. See [docs/DRIVER_HOTSPOTS.md](docs/DRIVER_HOTSPOTS.md).
 
 ### Biratnagar place understanding
 `POST /api/places/understand` turns a spoken or typed place description ("Rani Mandir pachhadi", "ट्राफिक चोकबाट कोशी अस्पताल") into coordinates, a confidence score and candidate places, offline and without the database. See [docs/PLACE_AI.md](docs/PLACE_AI.md) for the request and response, and how to rebuild the map data.

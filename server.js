@@ -23,6 +23,7 @@ const smsBooking = require("./lib/sms-booking");
 const eta = require("./lib/eta");
 const matching = require("./lib/matching");
 const demand = require("./lib/demand");
+const driverRag = require("./lib/driver-rag");
 const safetyMonitor = require("./lib/safety");
 const fraud = require("./lib/fraud");
 const earningsCoach = require("./lib/earnings");
@@ -2639,6 +2640,70 @@ route("GET", "/api/insights/demand", async ({ user }) => {
 });
 
 route("GET", "/api/admin/insights/demand", async () => demandReport());
+
+// 5b. Driver hotspot assistant: local RAG over ride history + Gemini (lib/driver-rag.js, docs/DRIVER_HOTSPOTS.md).
+const RIDE_POINT_COLUMNS = "id, pickup, destination, pickup_lat, pickup_lng, destination_lat, destination_lng, vehicle, status, created_at";
+
+async function hotspotSuggestions({ phone = "", lat, lng, vehicle, lang, includeRideIds = false }) {
+  const [history, open, drivers] = await Promise.all([
+    db.query(`select ${RIDE_POINT_COLUMNS} from rides
+               where created_at > now() - interval '28 days' order by created_at desc limit 5000`),
+    db.query(`select ${RIDE_POINT_COLUMNS} from rides
+               where status = 'searching' and created_at > now() - interval '20 minutes'`),
+    // Other available drivers: positions only, used as counts near each area.
+    db.query(
+      `select l.lat, l.lng
+         from driver_locations l
+         join driver_status s on s.phone = l.phone and s.online
+         join driver_applications a on a.phone = l.phone and a.status = 'approved'
+        where l.role = 'driver' and l.phone <> $1 and l.updated_at > now() - interval '2 minutes'
+          and not exists (select 1 from rides active where active.driver_phone = l.phone
+                           and active.status in ('accepted', 'arrived', 'in_progress'))`,
+      [phone]
+    )
+  ]);
+  return driverRag.suggest({
+    rides: history.rows, open: open.rows,
+    drivers: drivers.rows.map(row => ({ lat: Number(row.lat), lng: Number(row.lng) })),
+    driver: { lat, lng, vehicle }, lang, includeRideIds
+  });
+}
+
+function hotspotPoint(url) {
+  const lat = Number(url.searchParams.get("lat"));
+  const lng = Number(url.searchParams.get("lng"));
+  const given = url.searchParams.has("lat") && url.searchParams.has("lng");
+  if (!given) return null;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    throw new HttpError(400, "lat and lng must be valid coordinates.");
+  }
+  return { lat, lng };
+}
+
+route("GET", "/api/driver/hotspots", async ({ user, req }) => {
+  if (user.role !== "driver") throw new HttpError(403, "Only drivers can view hotspot suggestions.");
+  const url = new URL(req.url, "http://localhost");
+  const [saved, application] = await Promise.all([
+    db.query(
+      "select lat, lng from driver_locations where phone = $1 and role = 'driver' and updated_at > now() - interval '10 minutes'",
+      [user.phone]
+    ),
+    db.query("select vehicle from driver_applications where phone = $1", [user.phone])
+  ]);
+  // The driver's own browser position wins over the last shared one.
+  const point = hotspotPoint(url) || (saved.rows[0] ? { lat: Number(saved.rows[0].lat), lng: Number(saved.rows[0].lng) } : {});
+  return hotspotSuggestions({
+    phone: user.phone, ...point,
+    vehicle: application.rows[0]?.vehicle || "Auto / E-rickshaw",
+    lang: url.searchParams.get("lang")
+  });
+});
+
+route("GET", "/api/admin/hotspots", async ({ req }) => {
+  const url = new URL(req.url, "http://localhost");
+  const vehicle = ["Bike", "Car", "Auto / E-rickshaw"].includes(url.searchParams.get("vehicle")) ? url.searchParams.get("vehicle") : "Auto / E-rickshaw";
+  return hotspotSuggestions({ ...(hotspotPoint(url) || {}), vehicle, lang: url.searchParams.get("lang"), includeRideIds: true });
+});
 
 // 8. Driver earnings coach.
 route("GET", "/api/insights/earnings", async ({ user }) => {

@@ -820,3 +820,21 @@ html:has(body.rider-app #passengerView.active) { overscroll-behavior-y: none; }
 .offer-timer small { color: var(--gr-ink-2); font-size: var(--gr-text-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
 .offer-timer.is-urgent .offer-timer-bar { background: var(--gr-accent); }
 .offer-timer.is-urgent small, .offer-timer.is-expired small { color: var(--gr-danger); }
+
+/* Driver hotspot assistant (public/driver-hotspots.js) */
+.hotspot-assistant { margin-top: var(--gr-space-4); display: grid; gap: var(--gr-space-3); }
+.hotspot-head { display: flex; justify-content: space-between; align-items: center; gap: var(--gr-space-2); flex-wrap: wrap; }
+.hotspot-head span { display: flex; gap: 6px; }
+.hotspot-mini { padding: 4px 10px; font-size: var(--gr-text-sm); min-height: 0; }
+.hotspot-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gr-space-2); counter-reset: hotspot; }
+.hotspot-list li { counter-increment: hotspot; display: flex; justify-content: space-between; gap: var(--gr-space-3); align-items: flex-start; padding: var(--gr-space-3); border: 1px solid var(--gr-line); border-radius: var(--gr-radius); background: var(--gr-surface-2); }
+.hotspot-list h3 { margin: 0 0 2px; font-size: var(--gr-text-md); color: var(--gr-ink); }
+.hotspot-list h3::before { content: counter(hotspot) ". "; color: var(--gr-ink-2); }
+.hotspot-facts, .hotspot-reason { margin: 0; font-size: var(--gr-text-sm); color: var(--gr-ink-2); }
+.hotspot-reason { margin-top: 4px; }
+.hotspot-go { white-space: nowrap; font-size: var(--gr-text-sm); font-weight: 600; }
+.hotspot-pools { padding: var(--gr-space-3); border: 1px dashed var(--gr-line); border-radius: var(--gr-radius); font-size: var(--gr-text-sm); color: var(--gr-ink-2); }
+.hotspot-pools p, .hotspot-pools ul { margin: 6px 0 0; }
+.hotspot-pools ul { padding-left: 18px; }
+.hotspot-demo { margin: 0; font-size: var(--gr-text-sm); color: var(--gr-ink-2); }
+.hotspot-demo span { display: inline-block; padding: 1px 8px; margin-right: 4px; border-radius: 999px; border: 1px solid var(--gr-line); font-weight: 600; }
