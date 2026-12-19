@@ -57,7 +57,8 @@ SMS booking), `createPhoneBooking` saves the ride, offers it to the nearest driv
   (a Slack or Discord incoming webhook; other hosts are refused). The chat message masks the rider's number.
 - **Drivers:** the offer shows in the driver app as always. With `PHONE_BOOKING_DRIVER_SMS=on`, each driver who got
   the offer also gets an SMS with pickup, drop-off, vehicle and fare, never the rider's number (a driver sees that
-  only after accepting).
+  only after accepting). Leave this off once SMS-mode drivers (the driver app's SMS mode setting) get their offers
+  by SMS from dispatch itself, so nobody gets the same ride twice.
 - **Rider:** the SMS receipt now, and the driver's name and number by SMS when a driver accepts (unchanged).
 
 A failed alert is logged and never undoes or delays the booking.
