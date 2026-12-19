@@ -11,3 +11,5 @@ create unique index if not exists rides_voice_call_id_unique
 create index if not exists rides_phone_bookings_recent
   on rides (created_at desc)
   where booking_source = 'phone';
+
+alter table rides add column if not exists voice_passenger_name text;
