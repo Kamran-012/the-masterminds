@@ -105,6 +105,8 @@ def run(agi, environ=None):
     if pickup_code not in locations or destination_code not in locations or pickup_code == destination_code:
         agi.stream("goride/invalid_location")
         return 1
+    agi.stream("goride/location_" + pickup_code)
+    agi.stream("goride/location_" + destination_code)
 
     agi.stream("goride/vehicle_prompt")
     vehicle_digit = agi.digits("goride/choose_one_two_three", 1)
@@ -112,6 +114,7 @@ def run(agi, environ=None):
     if not vehicle:
         agi.stream("goride/invalid_choice")
         return 1
+    agi.stream("goride/vehicle_" + vehicle_digit)
 
     agi.stream("goride/payment_prompt")
     payment_digit = agi.digits("goride/choose_one_two", 1)
@@ -119,6 +122,7 @@ def run(agi, environ=None):
     if not payment:
         agi.stream("goride/invalid_choice")
         return 1
+    agi.stream("goride/payment_" + payment_digit)
 
     agi.stream("goride/confirm_prompt")
     confirmation = agi.digits("goride/confirm_one_cancel_two", 1)
@@ -147,19 +151,20 @@ def run(agi, environ=None):
         return 1
 
     agi.stream("goride/otp_sent")
-    otp = agi.digits("goride/enter_six_digit_otp", 6, 45000)
-    if not re.fullmatch(r"\d{6}", otp):
+    for attempt in range(5):
+        otp = agi.digits("goride/enter_six_digit_otp", 6, 45000)
+        if not re.fullmatch(r"\d{6}", otp):
+            agi.stream("goride/otp_invalid")
+            continue
+        try:
+            result = post_json(base_url, "/api/voice/voipbin/otp/booking", {**booking, "otp": otp})
+        except RuntimeError:
+            agi.stream("goride/service_unavailable")
+            return 1
+        if result.get("ok"):
+            agi.stream("goride/booking_success")
+            return 0
         agi.stream("goride/otp_invalid")
-        return 1
-
-    try:
-        result = post_json(base_url, "/api/voice/voipbin/otp/booking", {**booking, "otp": otp})
-    except RuntimeError:
-        agi.stream("goride/service_unavailable")
-        return 1
-    if result.get("ok"):
-        agi.stream("goride/booking_success")
-        return 0
     agi.stream("goride/booking_failed")
     return 1
 
