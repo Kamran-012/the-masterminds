@@ -410,8 +410,28 @@
     $("emailSignInCode").addEventListener("click", () => {
       if ($("email").reportValidity()) requestCode($("email").value, "sign-in");
     });
-    $("forgotPassword").addEventListener("click", () => {
-      if ($("email").reportValidity()) requestCode($("email").value, "forget-password");
+    // Forgot password: email a reset link. The answer is the same whether or not the email has an account.
+    $("forgotPassword").addEventListener("click", async () => {
+      if (!$("email").value.trim()) {
+        showMessage("Enter your email above, then press Forgot password? again.", "error");
+        $("email").focus();
+        return;
+      }
+      if (!$("email").reportValidity()) return;
+      const button = $("forgotPassword");
+      button.disabled = true;
+      showMessage("Sending a reset link...");
+      try {
+        const result = await authCall("request-password-reset", {
+          method: "POST", body: JSON.stringify({ email: $("email").value.trim() })
+        });
+        showMessage((result.message || "If that email has an account, we've sent a link to reset the password.") + " Check your spam folder too.", "ok");
+      } catch (error) {
+        showMessage(/too many/i.test(error.message) ? "Too many reset requests. Please try again in 15 minutes."
+          : "We couldn't send the link just now. Please try again.", "error");
+      } finally {
+        setTimeout(() => { button.disabled = false; }, 30000);
+      }
     });
 
     $("authForm").addEventListener("submit", async event => {

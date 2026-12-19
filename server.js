@@ -2515,7 +2515,10 @@ const requestHandler = async (req, res) => {
       await adminAccess.revoke(db, req);
       res.setHeader("Set-Cookie", adminAccess.adminCookie(null));
     }
-    if (await handleAuthRoute(req, res, pathname)) return;
+    if (await handleAuthRoute(req, res, pathname, {
+      // 3 reset emails per address an hour, whoever asks.
+      limitEmail: email => overLimit(db, "pwreset-email:" + email, 3, 3600)
+    })) return;
   } catch (err) {
     console.error(`AUTH ${req.method} ${pathname} failed:`, err.message);
     if (!res.writableEnded) sendJson(res, 502, { error: "Neon Auth is unreachable. Please try again." });
