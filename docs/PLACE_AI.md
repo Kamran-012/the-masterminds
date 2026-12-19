@@ -92,7 +92,7 @@ not know.
   "fieldHint": "pickup",          // only in single mode, when the caller said "...ma chhu" / "pickup" etc.
   "method": "llm",               // who chose the final answer: "llm" or "rules"
   "retrieval": "postgres",       // where the candidates came from: "postgres" or "memory"
-  "llm": { "used": true, "model": "gemini-2.5-flash", "ms": 820, "error": null },
+  "llm": { "used": true, "model": "gemini-3.6-flash", "ms": 820, "error": null },
                                  // error: null | "no_key" | "disabled" | "timeout" | "unreachable"
                                  //        | "http_<status>" | "bad_answer" | "no_candidates"
   "attribution": "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)",

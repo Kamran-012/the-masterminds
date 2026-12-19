@@ -37,6 +37,7 @@ const voiceAgent = require("./lib/voice-agent");
 const callAgent = require("./lib/call-agent");
 const callStt = require("./lib/call-stt");
 const callLive = require("./lib/call-live");
+const geminiModels = require("./lib/gemini-models");
 
 const PORT = Number(process.env.APP_PORT || process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -653,7 +654,7 @@ route("POST", "/api/driver-insights", async ({ user, req, body }) => {
   const prompt = "You are a cautious ride-demand assistant for a driver in Biratnagar, Nepal. Analyze only these aggregate area counts and give concise, practical positioning suggestions. Do not guarantee income, infer personal traits, or encourage unsafe driving. Clearly state that counts are estimates. Data: " + JSON.stringify(zones);
   let response;
   try {
-    response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
+    response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + geminiModels.textModel() + ":generateContent", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
