@@ -121,7 +121,7 @@
 .settings-menu > a small { color: var(--gr-muted); font-size: var(--gr-text-xs); font-weight: 400; }
 .settings-menu > a .icon { color: var(--gr-ink-2); }
 
-/* "Get the app" card in More ways to book: the one filled card, so it reads as the main action. */
+/* "Download the Android app" card in More ways to book: the one filled card, so it reads as the main action. */
 .gr-way.gr-way-app { border-color: var(--gr-accent); background: var(--gr-accent-soft); }
 .gr-way.gr-way-app:hover { border-color: var(--gr-accent-hover); background: var(--gr-accent-soft); }
 .gr-way.gr-way-app > b { background: var(--gr-accent); color: var(--gr-on-accent); }
