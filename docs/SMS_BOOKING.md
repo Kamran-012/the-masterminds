@@ -51,3 +51,15 @@ needs no token, and is rate limited like `/api/places/understand`. The **SMS** t
 
 1. An inbound SMS number in Nepal whose gateway can call a webhook (for example a Sparrow SMS or Kusha SMS short code).
 2. `VOICE_BOOKING_WEBHOOK_SECRET` (32+ characters), `SMS_PROVIDER=kusha` and `KUSHA_SMS_API_TOKEN` in Vercel.
+
+## Driver SMS mode (optional)
+
+For drivers in places with weak or no internet. It is off by default; the online app flow is unchanged.
+
+- On the driver dashboard, **SMS mode** turns it on or off, and **Number for SMS ride offers** sets where offers
+  go. With no number given, the driver's account phone is used.
+- `POST /api/driver/sms-mode` with `{ "enabled": true, "phone": "98XXXXXXXX" }` (drivers only). `phone` is optional.
+  `GET /api/state` returns `driver.smsMode` and `driver.smsPhone`.
+- Stored on `driver_status` (`sms_mode`, `sms_phone`, migration `035_driver_sms_mode.sql`). One driver per SMS number.
+
+Not built yet: texting ride offers to these drivers, and reading their `1` (accept) or `2` (skip) replies.
