@@ -752,6 +752,12 @@ body.rider-app footer#contact {
 .toggle.toggle-lg[aria-pressed="true"] span { background: #0b5d39; }
 .toggle.toggle-lg[aria-pressed="true"] span { transform: translateX(26px); }
 .toggle.toggle-lg:focus-visible { outline-color: #fff; box-shadow: 0 0 0 2px var(--gr-ink); }
+.driver-sms-mode { margin: var(--gr-space-3) 0 0; padding: var(--gr-space-3) var(--gr-space-4); border-radius: var(--gr-radius); box-shadow: inset 0 0 0 1px var(--gr-line); }
+.driver-sms-row { display: flex; align-items: center; justify-content: space-between; gap: var(--gr-space-3); }
+.driver-sms-row strong { display: block; color: var(--gr-ink); font-weight: 650; }
+.driver-sms-row small { display: block; color: var(--gr-ink-2); font-size: var(--gr-text-sm); }
+.driver-sms-phone { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--gr-space-2); margin-top: var(--gr-space-3); }
+.driver-sms-phone label { flex: 1 1 160px; display: grid; gap: 4px; color: var(--gr-ink-2); font-size: var(--gr-text-sm); }
 .driver-hub > .approval-banner { margin: var(--gr-space-3) 0 0; border: 0; background: var(--gr-surface-2); }
 .driver-checklist { margin: var(--gr-space-3) 0 0; border-radius: var(--gr-radius); box-shadow: inset 0 0 0 1px var(--gr-line); }
 .driver-checklist > summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 var(--gr-space-4); color: var(--gr-ink); font-size: var(--gr-text-sm); font-weight: 600; cursor: pointer; list-style: none; }

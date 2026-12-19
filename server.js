@@ -35,6 +35,7 @@ const localLlm = require("./lib/local-llm");
 const localOcr = require("./lib/local-ocr");
 const profile = require("./lib/profile");
 const sms = require("./lib/sms");
+const driverSmsMode = require("./lib/driver-sms-mode");
 const voiceAgent = require("./lib/voice-agent");
 const callAgent = require("./lib/call-agent");
 const callStt = require("./lib/call-stt");
@@ -257,6 +258,12 @@ async function approvedDriver(phone) {
 async function driverOnline(phone) {
   const result = await db.query("select online from driver_status where phone = $1", [phone]);
   return Boolean(result.rows[0]?.online);
+}
+
+/** The driver's SMS mode setting; off with no number when nothing is saved. */
+async function driverSmsSetting(phone) {
+  const result = await db.query("select sms_mode, sms_phone from driver_status where phone = $1", [phone]);
+  return { smsMode: Boolean(result.rows[0]?.sms_mode), smsPhone: result.rows[0]?.sms_phone || null };
 }
 
 async function setDriverOffline(phone) {
@@ -1092,6 +1099,7 @@ route("GET", "/api/state", async ({ user }) => {
     serverTime: new Date().toISOString(),
     driver: {
       online: isDriver ? await driverOnline(user.phone) : false,
+      ...(isDriver ? await driverSmsSetting(user.phone) : { smsMode: false, smsPhone: null }),
       wallet: summary.rows[0].wallet,
       completedRides: summary.rows[0].completed
     },
@@ -1906,6 +1914,34 @@ route("POST", "/api/driver/availability", async ({ user, body }) => {
     await setDriverOffline(user.phone);
   }
   return { online };
+});
+
+// Optional SMS mode for drivers with weak or no internet. Off by default, and it
+// leaves availability and the online offer flow exactly as they are. Saving the
+// setting needs no admin approval; it only records where SMS offers should go.
+route("POST", "/api/driver/sms-mode", async ({ user, body }) => {
+  if (user.role !== "driver") throw new HttpError(403, "Only drivers can change SMS mode.");
+  const stored = await db.query("select sms_phone from driver_status where phone = $1", [user.phone]);
+  let update;
+  try {
+    update = driverSmsMode.readSmsModeUpdate(body, { accountPhone: user.phone, storedPhone: stored.rows[0]?.sms_phone || null });
+  } catch (error) {
+    if (error instanceof driverSmsMode.SmsModeError) throw new HttpError(400, error.message);
+    throw error;
+  }
+  let result;
+  try {
+    result = await db.query(
+      `insert into driver_status (phone, online, sms_mode, sms_phone, updated_at) values ($1, false, $2, $3, now())
+       on conflict (phone) do update set sms_mode = $2, sms_phone = coalesce($3, driver_status.sms_phone), updated_at = now()
+       returning sms_mode, sms_phone`,
+      [user.phone, update.enabled, update.phone]
+    );
+  } catch (error) {
+    if (error.code === "23505") throw new HttpError(409, "Another driver already gets SMS offers on this number.");
+    throw error;
+  }
+  return { smsMode: result.rows[0].sms_mode, smsPhone: result.rows[0].sms_phone || null };
 });
 
 // Exact coordinates never travel in the general state or demand feed.

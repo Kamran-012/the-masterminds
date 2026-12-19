@@ -262,6 +262,16 @@
               </div>
               <button id="availabilityToggle" class="toggle toggle-lg" type="button" aria-pressed="false" aria-label="Receive ride requests"><span></span></button>
             </div>
+            <div class="driver-sms-mode" id="driverSmsMode">
+              <div class="driver-sms-row">
+                <div><strong>SMS mode</strong><small id="smsModeHelp">For places with weak internet: get ride offers by text. Off by default.</small></div>
+                <button id="smsModeToggle" class="toggle" type="button" aria-pressed="false" aria-label="Get ride offers by SMS"><span></span></button>
+              </div>
+              <form id="smsModeForm" class="driver-sms-phone" novalidate>
+                <label for="smsModePhone"><span>Number for SMS ride offers</span><input id="smsModePhone" inputmode="numeric" autocomplete="tel" maxlength="14" placeholder="98XXXXXXXX"></label>
+                <button class="secondary-btn" type="submit">Save number</button>
+              </form>
+            </div>
             <div class="approval-banner"><span class="approval-icon">✓</span><div><strong>Driver onboarding</strong><small>Driver approval is required before accepting passenger requests.</small></div></div>
             <details class="driver-checklist">
               <summary>Driver checklist</summary>

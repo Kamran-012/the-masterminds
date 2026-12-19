@@ -334,6 +334,26 @@ $("availabilityToggle").addEventListener("click", async () => {
   }
 });
 
+// SMS mode is opt-in and separate from the online toggle above.
+async function saveSmsMode(enabled) {
+  const phone = $("smsModePhone").value.trim();
+  try {
+    await api("/api/driver/sms-mode", { method: "POST", body: { enabled, phone: phone || undefined } });
+    await refresh();
+  } catch (err) {
+    $("smsModeHelp").textContent = err.message;
+  }
+}
+
+// The admin page loads this script too but has no SMS mode controls.
+if ($("smsModeToggle")) {
+  $("smsModeToggle").addEventListener("click", () => saveSmsMode(!state.driver.smsMode));
+  $("smsModeForm").addEventListener("submit", event => {
+    event.preventDefault();
+    saveSmsMode(Boolean(state.driver.smsMode));
+  });
+}
+
 $("driverApply").addEventListener("click", () => {
   const app = state.application;
   const title = $("driverApplicationTitle");
@@ -867,6 +887,18 @@ function render() {
     : state.driver.online
     ? "You are online and can receive ride requests."
     : "You are offline.";
+
+  if ($("driverSmsMode")) {
+    $("driverSmsMode").hidden = current.role !== "driver";
+    const smsOn = Boolean(state.driver.smsMode);
+    const smsNumber = state.driver.smsPhone || "";
+    $("smsModeToggle").setAttribute("aria-pressed", String(smsOn));
+    $("smsModeHelp").textContent = smsOn
+      ? `SMS mode is on for ${smsNumber}.`
+      : "For places with weak internet: get ride offers by text. Off by default.";
+    const smsInput = $("smsModePhone");
+    if (document.activeElement !== smsInput) smsInput.value = smsNumber || current.phone || "";
+  }
 
   renderDriverSuggestions();
   const active = state.rides.find(ride => ACTIVE_RIDE_STATUSES.includes(ride.status) && ride.driverPhone === current.phone);
