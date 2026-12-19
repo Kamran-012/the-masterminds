@@ -1252,9 +1252,14 @@ function validPhoneBookingFields(body) {
 route("POST", "/api/voice/voipbin/otp/start", async ({ body }) => {
   const secret = verifyVoipbinWebhookSecret(body);
   if (String(body.bookingConfirmed).toLowerCase() !== "true") {
-    throw new HttpError(403, "The caller has not confirmed the booking.");
+    return { ok: false, say: "बुकिङको मौखिक पुष्टि प्राप्त भएन। कृपया फेरि कल गर्नुहोस्।" };
   }
-  const fields = validPhoneBookingFields(body);
+  let fields;
+  try {
+    fields = validPhoneBookingFields(body);
+  } catch {
+    return { ok: false, say: "फोन नम्बर वा बुकिङ विवरण मान्य भएन। कृपया फेरि कल गर्नुहोस्।" };
+  }
   await db.query("delete from voice_phone_verifications where created_at < now() - interval '1 day'");
   const pending = await db.query(
     `select 1 from voice_phone_verifications
@@ -1275,7 +1280,10 @@ route("POST", "/api/voice/voipbin/otp/start", async ({ body }) => {
     [fields.callerPhone]
   );
   if (Number(recent.rows[0]?.count || 0) >= 3) {
-    throw new HttpError(429, "Too many verification messages. Please try again later.");
+    return {
+      ok: false,
+      say: "यो नम्बरमा धेरै पटक पुष्टि कोड पठाइसकिएको छ। कृपया केही समयपछि फेरि प्रयास गर्नुहोस्।"
+    };
   }
 
   const code = sms.createOtp();
@@ -1298,7 +1306,10 @@ route("POST", "/api/voice/voipbin/otp/start", async ({ body }) => {
   } catch (error) {
     await db.query("delete from voice_phone_verifications where call_id = $1 and phone = $2", [fields.callId, fields.callerPhone]);
     console.warn("[voipbin-otp] SMS could not be sent:", error.code || "SMS_ERROR");
-    throw new HttpError(503, "Phone verification SMS is unavailable.");
+    return {
+      ok: false,
+      say: "अहिले पुष्टि सन्देश पठाउन सकिएन। कृपया केही समयपछि फेरि प्रयास गर्नुहोस्।"
+    };
   }
   return {
     ok: true,
