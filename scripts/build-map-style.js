@@ -19,6 +19,7 @@
  */
 const fs = require("fs");
 const path = require("path");
+const { fixStyle } = require("../public/map-style-fix.js");
 
 const LIBERTY_URL = "https://tiles.openfreemap.org/styles/liberty";
 const OUT = path.join(__dirname, "..", "public", "map-style.json");
@@ -108,7 +109,8 @@ async function main() {
     layers: [...baseWithTerrain, ...satellite, ...labels]
   };
 
-  fs.writeFileSync(OUT, JSON.stringify(style) + "\n");
+  // Numeric filters on a missing property (rank, admin_level, ref_length) warn in the map worker; see public/map-style-fix.js.
+  fs.writeFileSync(OUT, JSON.stringify(fixStyle(style)) + "\n");
   const count = group => style.layers.filter(layer => layer.metadata["goride:group"] === group).length;
   console.log(`Wrote ${path.relative(process.cwd(), OUT)}: ${style.layers.length} layers (${count("streets")} road base, ${count("labels")} shared labels, ${count("satellite")} satellite, ${count("terrain")} terrain).`);
 }
