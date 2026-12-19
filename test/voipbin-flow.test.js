@@ -13,12 +13,14 @@ test("creates a Nepali-only inbound flow with OTP verification", () => {
   assert.equal(flow.actions[0].type, "answer");
   assert.equal(flow.actions[1].type, "ai_talk");
   assert.equal(flow.actions[1].option.assistance_id, "7f2c1c10-2b91-4d70-9f4a-9c9f1e8a1001");
-  assert.ok(flow.actions.some(action => action.type === "digits_receive" && action.option.length === 6));
-  assert.ok(flow.actions.some(action => action.option?.uri?.endsWith("/api/voice/voipbin/otp/booking")));
-  const branch = flow.actions.find(action => action.type === "branch");
+  assert.equal(flow.actions.filter(action => action.type === "digits_receive" && action.option.length === 6).length, 5);
+  assert.equal(flow.actions.filter(action => action.option?.uri?.endsWith("/api/voice/voipbin/otp/booking")).length, 5);
+  const branches = flow.actions.filter(action => action.type === "branch");
   const ids = new Set(flow.actions.map(action => action.id).filter(Boolean));
-  assert.ok(ids.has(branch.option.target_ids.true));
-  assert.ok(ids.has(branch.option.default_target_id));
+  for (const branch of branches) {
+    for (const targetId of Object.values(branch.option.target_ids || {})) assert.ok(ids.has(targetId));
+    if (branch.option.default_target_id) assert.ok(ids.has(branch.option.default_target_id));
+  }
   for (const action of flow.actions.filter(action => action.id)) {
     assert.match(action.id, /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
   }
