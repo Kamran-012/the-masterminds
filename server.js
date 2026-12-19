@@ -1825,6 +1825,17 @@ route("PATCH", "/api/rides/:id", async ({ user, params, body }) => {
       } catch (error) {
         console.warn("[phone-booking] confirmation SMS not sent:", error.code || "SMS_ERROR");
       }
+      // The rider booked without the app, so text the driver the rider's number too (to the SMS-mode number if set).
+      try {
+        const setting = await driverSmsSetting(user.phone);
+        await sms.sendSms({
+          to: setting.smsMode && setting.smsPhone ? setting.smsPhone : user.phone,
+          text: bookingAlerts.driverAcceptedText(accepted),
+          idempotencyKey: "phone-ride-driver-contact:" + accepted.id
+        });
+      } catch (error) {
+        console.warn("[phone-booking] driver contact SMS not sent:", error.code || "SMS_ERROR");
+      }
     }
     return mapRide(accepted, user);
   }
