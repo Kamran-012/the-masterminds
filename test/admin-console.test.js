@@ -112,3 +112,12 @@ test("admin type is self-hosted Barlow and plates render from the vehicle number
   assert.match(admin, /function plate\(number\)/);
   assert.match(admin, /aria-label="Number plate '\+esc\(raw\)/);
 });
+
+test("admin queues reload as soon as a ride or application changes, without a page reload", () => {
+  assert.match(admin, /addEventListener\("goride:state-updated", onStateUpdated\)/);
+  assert.match(admin, /r\.id \+ ":" \+ r\.status/);
+  assert.match(admin, /a\.id \+ ":" \+ a\.status/);
+  assert.match(admin, /Promise\.all\(\[loadApprovals\(\), loadWaiting\(\), loadRecords\(\)\]\)/);
+  // The 30 s full refresh stays as a backstop.
+  assert.match(admin, /refreshAll\(\); \}, 30000\)/);
+});
