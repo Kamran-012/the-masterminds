@@ -56,7 +56,8 @@ const types = {
   ".json": "application/json",
   ".svg": "image/svg+xml",
   ".png": "image/png",
-  ".ico": "image/x-icon"
+  ".ico": "image/x-icon",
+  ".apk": "application/vnd.android.package-archive"
 };
 
 const pricing = require("./public/ride-pricing");
@@ -3216,6 +3217,7 @@ function serveStatic(req, res, pathname) {
   }
   let target = pathname === "/" ? "/index.html" : pathname;
   if (pathname === "/admin" || pathname === "/admin/") target = "/admin.html";
+  if (pathname === "/download" || pathname === "/download/" || pathname === "/app") target = "/download.html";
   const filePath = path.resolve(root, "." + target);
   if (!filePath.startsWith(root + path.sep) && filePath !== path.join(root, "index.html")) {
     res.writeHead(403, { "Content-Type": "text/plain" });
