@@ -54,6 +54,15 @@ const APPLICATION_STATUSES = ["pending", "under_review", "action_required", "app
 const REVIEW_STATUSES = ["under_review", "approved", "rejected", "action_required", "suspended"];
 const REASON_REQUIRED = ["action_required", "rejected", "suspended"];
 const QR_IMAGE_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/i;
+// Server-to-server webhooks verify their own shared secrets. They are not
+// browser requests, so they carry no Origin/Referer and no sign-in cookie.
+const VOICE_WEBHOOK_ROUTES = new Set([
+  "/api/voice/turn",
+  "/api/voice/bookings",
+  "/api/voice/voipbin/otp/start",
+  "/api/voice/voipbin/otp/booking",
+  "/api/sms/inbound"
+]);
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -200,8 +209,8 @@ function mapRide(row, viewer = {}) {
     passengerName: isAdmin || isAssignedDriver ? row.voice_passenger_name || row.passenger_name || "" : "",
     driverPhone: isAdmin || isAssignedDriver ? row.driver_phone || "" : "",
     driverName: isAdmin || isPassenger ? row.driver_name || "" : "",
-    commission: row.commission,
-    driverEarning: row.driver_earning,
+    commission: isAdmin || isAssignedDriver ? row.commission : null,
+    driverEarning: isAdmin || isAssignedDriver ? row.driver_earning : null,
     createdAt: row.created_at.toISOString(),
     completedAt: row.completed_at ? row.completed_at.toISOString() : null,
     // Only the offered driver's own state query selects this: when their offer runs out.
@@ -1509,7 +1518,7 @@ route("POST", "/api/rides", async ({ user, authUser, body }) => {
         `insert into rides (id, passenger_phone, pickup, destination, vehicle, payment, fare, status,
                             requested_female_driver, pickup_lat, pickup_lng, destination_lat, destination_lng, chat)
          values ($1, $2, $3, $4, $5, $6, $7, 'searching', $8, $9, $10, $11, $12, $13::jsonb) returning *`,
-        [newId("R"), user.phone, pickup, destination, vehicle, payment, quote.fare, Boolean(body.requestedFemaleDriver),
+        [newId("R"), user.phone, pickup, destination, vehicle, payment, quote.fare, body.requestedFemaleDriver === true,
           pickupCoords.lat, pickupCoords.lng, destinationCoords.lat, destinationCoords.lng, JSON.stringify(chat)]
       );
       await trips.savePreferences(client, result.rows[0].id, body);
@@ -2583,7 +2592,7 @@ const requestHandler = async (req, res) => {
   if (pathname === "/api/places/understand") return handlePlaceUnderstand(req, res);
   if (pathname === "/api/places/learn") return handlePlaceLearn(req, res);
   if (pathname === "/api/sms/preview") return handleSmsPreview(req, res);
-  if (!["/api/voice/bookings", "/api/sms/inbound"].includes(pathname) && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !isTrustedWrite(req)) {
+  if (!VOICE_WEBHOOK_ROUTES.has(pathname) && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !isTrustedWrite(req)) {
     return sendJson(res, 403, { error: "Cross-site request rejected." });
   }
 
@@ -2620,7 +2629,9 @@ const requestHandler = async (req, res) => {
     const matched = matchRoute(req.method, pathname);
     if (!matched) return sendJson(res, 404, { error: "Unknown API route." });
 
-    const authSession = ["/api/health", "/api/trip-status", "/api/admin/logout", "/api/voice/bookings", "/api/sms/inbound"].includes(pathname) ? null : await getNeonAuthSession(req);
+    const skipSession = ["/api/health", "/api/trip-status", "/api/admin/logout"].includes(pathname) ||
+      VOICE_WEBHOOK_ROUTES.has(pathname);
+    const authSession = skipSession ? null : await getNeonAuthSession(req);
     const authUser = authSession?.user || null;
     const profileUser = authSession ? await currentUser(authSession) : null;
     // Check every admin profile, including on shared routes such as state and GPS.
@@ -2635,7 +2646,7 @@ const requestHandler = async (req, res) => {
     const publicRoutes = ["/api/health", "/api/trip-status", "/api/auth/session", "/api/auth/profile", "/api/auth/link/request", "/api/auth/link/verify",
       "/api/auth/link/email/request", "/api/auth/link/email/verify", "/api/auth/link/admin", "/api/auth/lookup",
       "/api/admin/login", "/api/admin/logout", "/api/admin/session", "/api/voice/bookings"];
-    if (!user && !publicRoutes.includes(pathname)) {
+    if (!user && !publicRoutes.includes(pathname) && !VOICE_WEBHOOK_ROUTES.has(pathname)) {
       return sendJson(res, 401, { error: "Please sign in with your GoRide account." });
     }
 

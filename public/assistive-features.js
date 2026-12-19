@@ -272,10 +272,10 @@
           <tbody>${data.candidates.map((candidate, index) => `
             <tr><td>${index + 1}</td><td><strong>${esc(candidate.name || "Driver")}</strong><small>${esc(candidate.phone)}</small></td>
             <td>${esc(candidate.distanceKm)} km</td><td><strong>${esc(candidate.score)}</strong></td>
-            <td><small>distance ${candidate.breakdown.distance} · rating ${candidate.breakdown.rating} · free ${candidate.breakdown.availability} · vehicle ${candidate.breakdown.vehicle} · fresh ${candidate.breakdown.freshness}</small></td>
+            <td><small>eta ${esc(candidate.breakdown.eta)} · acceptance ${esc(candidate.breakdown.acceptance)} · rating ${esc(candidate.breakdown.rating)} · reliability ${esc(candidate.breakdown.reliability)} · proximity ${esc(candidate.breakdown.proximity)}</small></td>
             <td><button type="button" class="secondary-btn assign-driver-btn" data-driver-phone="${esc(candidate.phone)}" ${data.status !== "searching" ? "disabled" : ""}>Assign</button></td></tr>`).join("")}
           </tbody></table></div>
-        <p class="fine-print">Ride status: ${esc(data.status)} · rank = distance 45%, rating 20%, availability 20%, vehicle 10%, location freshness 5%. Assignment persists the ride as accepted for the chosen driver.</p>`;
+        <p class="fine-print">Ride status: ${esc(data.status)} · rank = eta 40%, offer acceptance 25%, rating 15%, trip reliability 10%, proximity 10%. Assignment persists the ride as accepted for the chosen driver.</p>`;
       out.querySelectorAll(".assign-driver-btn").forEach(button => {
         button.addEventListener("click", () => assignDriver(rideId, button.dataset.driverPhone, button));
       });
