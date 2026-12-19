@@ -742,6 +742,9 @@ body.rider-app footer#contact {
   transition: background-color var(--gr-dur-slow) var(--gr-curve);
 }
 .driver-status-hero:has(#availabilityToggle[aria-pressed="true"]) { background: #0b5d39; }
+.driver-sms-mode { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.9rem 1.1rem; border-top: 1px solid rgba(15, 23, 42, 0.08); }
+.driver-sms-mode strong { display: block; font-size: 0.95rem; }
+.driver-sms-mode small { color: #5b6676; }
 .driver-status-hero .driver-status-kicker { display: flex; align-items: center; gap: var(--gr-space-2); margin: 0 0 var(--gr-space-1); color: rgba(255, 255, 255, .72); font-size: var(--gr-text-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 #availabilityDot { width: 8px; height: 8px; border-radius: 50%; background: #8a93a3; box-shadow: 0 0 0 3px rgba(255, 255, 255, .12); }
 #availabilityText { display: block; color: #fff; font-size: var(--gr-text-2xl); font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }

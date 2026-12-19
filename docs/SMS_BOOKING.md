@@ -19,6 +19,24 @@ Bike, auto (tempo, rickshaw) or car can be written anywhere in the message; Bike
 every reply that needs more asks the rider to send the full request again, so it works on any number of server
 instances without a new table.
 
+## SMS-only driver mode
+
+A driver can switch to SMS mode when data is weak. The driver app has an **SMS mode** switch
+(`POST /api/driver/sms-mode`), or an approved driver can text:
+
+| Driver texts | What happens |
+|---|---|
+| `SMS ON` | Turns SMS mode on and the driver online. Ride offers arrive by SMS. |
+| `SMS OFF` | Turns SMS mode off. Offers arrive in the app only. |
+| `OFFLINE` | Stops new offers. |
+| `1` or `1 <rideId>` | Accepts the latest open offer, or the named offer (`lib/sms-booking.js`). |
+| `2` or `2 <rideId>` | Skips that offer. Dispatch tries the next driver. |
+
+Offer text: `GoRide: <pickup> bata <destination>, <vehicle>, NPR <fare>. Reply 1 to accept, 2 to skip. Offer <rideId>.`
+A driver in SMS mode may have no live app GPS. Dispatch accepts the driver's last known location if it is
+at most 30 minutes old and the driver is online. Accepting uses the same ride lock as the app button, so two
+drivers cannot win together. The rider still gets the usual confirmation SMS when the ride is accepted.
+
 ## Gateway contract
 
 Point the SMS gateway's inbound webhook (the number riders text) at:

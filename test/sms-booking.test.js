@@ -121,3 +121,60 @@ test("POST /api/sms/inbound is reachable server-to-server (no cross-site block)"
   const res = await call("/api/sms/inbound", { from: "9800000000", text: "help", messageId: "a", sendReply: false });
   assert.notEqual(res.status, 403);
 });
+
+/* ---------------------------- SMS-only driver mode ---------------------------- */
+
+test("driver SMS commands parse accept, skip, mode and offline", () => {
+  assert.deepEqual(smsBooking.parseDriverCommand("1"), { type: "offer", action: "accept", rideId: null });
+  assert.deepEqual(smsBooking.parseDriverCommand("2 R-12345"), { type: "offer", action: "decline", rideId: "R-12345" });
+  assert.deepEqual(smsBooking.parseDriverCommand("SMS ON"), { type: "mode", enabled: true });
+  assert.deepEqual(smsBooking.parseDriverCommand("sms off"), { type: "mode", enabled: false });
+  assert.deepEqual(smsBooking.parseDriverCommand("OFFLINE"), { type: "offline" });
+  assert.equal(smsBooking.parseDriverCommand("Traffic Chowk bata Koshi Hospital"), null);
+  assert.equal(smsBooking.parseDriverCommand("3"), null);
+});
+
+test("an SMS offer names the ride, fare and reply keys, and fits one message", () => {
+  const text = smsBooking.offerText({ id: "R-900", pickup: "Rani Mandir", destination: "Traffic Chowk", vehicle: "Auto / E-rickshaw", fare: 100 });
+  assert.match(text, /Rani Mandir bata Traffic Chowk, Auto, NPR 100\. Reply 1 to accept, 2 to skip\. Offer R-900\./);
+  assert.ok(text.length <= 300);
+});
+
+test("driver SMS mode toggles, accepts the latest offer, skips and handles errors", async () => {
+  const calls = [];
+  const deps = {
+    setMode: async m => { calls.push(["mode", m]); return { blocked: false }; },
+    setOffline: async phone => { calls.push(["offline", phone]); },
+    latestOffer: async () => "R-900",
+    acceptOffer: async o => {
+      calls.push(["accept", o]);
+      return { id: o.rideId, pickup: "Rani Mandir", destination: "Traffic Chowk", fare: 100, passenger_phone: "9800000000", passenger_name: "Sita" };
+    },
+    declineOffer: async o => { calls.push(["decline", o]); return { id: o.rideId, declined: true }; }
+  };
+  const on = await smsBooking.handleDriverSms({ from: "9811111111", text: "SMS ON" }, deps);
+  assert.equal(on.action, "mode");
+  assert.match(on.reply, /SMS mode ON/);
+  assert.deepEqual(calls[0], ["mode", { phone: "9811111111", smsMode: true }]);
+  const accepted = await smsBooking.handleDriverSms({ from: "9811111111", text: "1" }, deps);
+  assert.equal(accepted.action, "accept");
+  assert.equal(accepted.rideId, "R-900");
+  assert.match(accepted.reply, /Passenger: Sita, 9800000000/);
+  assert.deepEqual(calls.find(c => c[0] === "accept"), ["accept", { phone: "9811111111", rideId: "R-900" }]);
+  const skipped = await smsBooking.handleDriverSms({ from: "9811111111", text: "2 R-900" }, deps);
+  assert.equal(skipped.action, "decline");
+  assert.match(skipped.reply, /Offer R-900 skip bhayo/);
+  const none = await smsBooking.handleDriverSms({ from: "9811111111", text: "1" }, { ...deps, latestOffer: async () => null });
+  assert.match(none.reply, /kunai ride offer chhaina/);
+  const failed = await smsBooking.handleDriverSms({ from: "9811111111", text: "1" }, {
+    ...deps, acceptOffer: async () => { throw new Error("This offer expired. Wait for the next available request."); }
+  });
+  assert.match(failed.reply, /This offer expired/);
+  const offline = await smsBooking.handleDriverSms({ from: "9811111111", text: "OFFLINE" }, deps);
+  assert.match(offline.reply, /offline bhayo/);
+  assert.deepEqual(calls.find(c => c[0] === "offline"), ["offline", "9811111111"]);
+  const blocked = await smsBooking.handleDriverSms({ from: "9811111111", text: "SMS ON" }, { ...deps, setMode: async () => ({ blocked: true }) });
+  assert.match(blocked.reply, /approved hunu parchha/);
+  const help = await smsBooking.handleDriverSms({ from: "9811111111", text: "dhanyabad" }, deps);
+  assert.equal(help.action, "help");
+});

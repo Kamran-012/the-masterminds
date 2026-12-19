@@ -331,6 +331,15 @@ $("availabilityToggle").addEventListener("click", async () => {
   }
 });
 
+$("smsModeToggle").addEventListener("click", async () => {
+  try {
+    await api("/api/driver/sms-mode", { method: "POST", body: { enabled: !state.driver.smsMode } });
+    await refresh();
+  } catch (err) {
+    $("smsModeHelp").textContent = err.message;
+  }
+});
+
 $("driverApply").addEventListener("click", () => {
   const app = state.application;
   const title = $("driverApplicationTitle");
@@ -864,6 +873,17 @@ function render() {
     : state.driver.online
     ? "You are online and can receive ride requests."
     : "You are offline.";
+
+  const smsToggle = $("smsModeToggle");
+  if (smsToggle) {
+    smsToggle.disabled = !approved;
+    smsToggle.setAttribute("aria-pressed", String(Boolean(state.driver.smsMode) && approved));
+    $("smsModeHelp").textContent = !approved
+      ? "Admin approval required."
+      : state.driver.smsMode
+      ? "SMS offers are on. Reply 1 to accept or 2 to skip."
+      : "Get ride offers by SMS when data is weak.";
+  }
 
   renderDriverSuggestions();
   const active = state.rides.find(ride => ACTIVE_RIDE_STATUSES.includes(ride.status) && ride.driverPhone === current.phone);

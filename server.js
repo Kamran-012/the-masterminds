@@ -262,6 +262,11 @@ async function driverOnline(phone) {
   return Boolean(result.rows[0]?.online);
 }
 
+async function driverSmsMode(phone) {
+  const result = await db.query("select sms_mode from driver_status where phone = $1", [phone]);
+  return Boolean(result.rows[0]?.sms_mode);
+}
+
 async function setDriverOffline(phone) {
   const withdrawn = await db.withClient(async client => {
     await client.query("begin");
@@ -834,7 +839,7 @@ route("GET", "/api/admin/overview", async ({ user, req }) => {
 const DRIVER_OFFER_SECONDS = 20;
 const DRIVER_OFFER_BATCH_SIZE = 3;
 async function dispatchNextOffer(rideId, refill = false) {
-  return db.withClient(async client => {
+  const result = await db.withClient(async client => {
     await client.query("begin");
     try {
       await client.query("select pg_advisory_xact_lock(hashtext($1))", [String(rideId)]);
@@ -843,7 +848,7 @@ async function dispatchNextOffer(rideId, refill = false) {
         [rideId]
       );
       const rideResult = await client.query(
-        "select id, status, vehicle, pickup, pickup_lat, pickup_lng, requested_female_driver, dispatch_round, passenger_phone from rides where id = $1 for update",
+        "select id, status, vehicle, pickup, destination, fare, pickup_lat, pickup_lng, requested_female_driver, dispatch_round, passenger_phone from rides where id = $1 for update",
         [rideId]
       );
       const ride = rideResult.rows[0];
@@ -875,6 +880,7 @@ async function dispatchNextOffer(rideId, refill = false) {
       const driverRows = await client.query(
         `select l.phone, l.name, l.lat, l.lng, a.vehicle, a.gender,
                 coalesce(s.online, false) as online,
+                coalesce(s.sms_mode, false) as sms_mode,
                 (select count(*)::int from rides r where r.driver_phone = l.phone and r.status in ('accepted', 'arrived', 'in_progress')) as active_rides,
                 (select round(avg(r.rating)::numeric, 2) from rides r where r.driver_phone = l.phone and r.status = 'completed' and r.rating is not null) as average_rating,
                 (select count(*)::int from rides r where r.driver_phone = l.phone and r.status = 'completed' and r.rating is not null) as rating_count,
@@ -887,7 +893,8 @@ async function dispatchNextOffer(rideId, refill = false) {
            join driver_applications a on a.phone = l.phone and a.status = 'approved'
            left join driver_status s on s.phone = l.phone
           where l.role = 'driver' and s.online = true
-            and l.updated_at > now() - interval '2 minutes'
+            and ((l.updated_at > now() - interval '2 minutes')
+                 or (coalesce(s.sms_mode, false) and l.updated_at > now() - interval '30 minutes'))
             and l.lat between $2 and $3 and l.lng between $4 and $5
             and not exists (select 1 from rides active where active.driver_phone = l.phone and active.status in ('accepted', 'arrived', 'in_progress'))
             and not exists (select 1 from ride_offers pending where pending.driver_phone = l.phone and pending.status = 'offered' and pending.expires_at > now())
@@ -908,7 +915,8 @@ async function dispatchNextOffer(rideId, refill = false) {
           assignedTrips: Number(driver.assigned_trips || 0),
           acceptedOffers: Number(driver.accepted_offers || 0),
           respondedOffers: Number(driver.responded_offers || 0),
-          lastSeenMin: Number(driver.last_seen_min)
+          // SMS-mode drivers have no live app GPS: their last known spot within 30 minutes is enough.
+          lastSeenMin: driver.sms_mode ? 0 : Number(driver.last_seen_min)
         }))
       );
       const round = occupied ? Math.max(0, dispatchRound - 1) : dispatchRound;
@@ -938,15 +946,39 @@ async function dispatchNextOffer(rideId, refill = false) {
       if (inserted.rowCount && !occupied) {
         await client.query("update rides set dispatch_round = dispatch_round + 1 where id = $1 and status = 'searching'", [rideId]);
       }
+      let smsOffers = [];
+      if (inserted.rowCount) {
+        const smsTargets = await client.query(
+          "select phone from driver_status where phone = any($1::text[]) and sms_mode",
+          [inserted.rows.map(row => row.driver_phone)]
+        );
+        smsOffers = smsTargets.rows.map(row => row.phone);
+      }
       await client.query("commit");
       return inserted.rowCount
-        ? { offered: true, batchSize: inserted.rowCount, searchedRadiusKm: band.radiusKm, expiresAt: inserted.rows[0].expires_at }
+        ? {
+            offered: true, batchSize: inserted.rowCount, searchedRadiusKm: band.radiusKm, expiresAt: inserted.rows[0].expires_at,
+            smsOffers, smsRide: { id: ride.id, pickup: ride.pickup, destination: ride.destination, vehicle: ride.vehicle, fare: Number(ride.fare) }
+          }
         : { offered: false, reason: "candidates_already_contacted" };
     } catch (error) {
       await client.query("rollback");
       throw error;
     }
   });
+  // Drivers in SMS mode get each offer as a short text, so weak data does not lose them the ride.
+  for (const phone of result?.smsOffers || []) {
+    try {
+      await sms.sendSms({
+        to: phone,
+        text: smsBooking.offerText(result.smsRide),
+        idempotencyKey: `driver-offer-sms:${rideId}:${phone}`
+      });
+    } catch (error) {
+      console.warn("[sms-driver] offer SMS not sent:", error.code || "SMS_ERROR");
+    }
+  }
+  return result;
 }
 
 // A passenger becomes a driver applicant on the same account: same email, phone and ride
@@ -990,6 +1022,113 @@ async function tryDispatch(id, refill = false) {
   } catch (error) {
     console.error("Ride dispatch deferred", id, error.code || error.name);
   }
+}
+
+/** Accept an offered ride for an approved, online driver (app button or SMS reply "1"). */
+async function acceptRideFor({ rideId, phone }) {
+  if (!(await approvedDriver(phone))) {
+    throw new HttpError(403, "Your driver application must be approved before accepting rides.");
+  }
+  if (!(await driverOnline(phone))) {
+    throw new HttpError(403, "Go online before accepting a ride.");
+  }
+  const accepted = await db.withClient(async client => {
+    await client.query("begin");
+    try {
+      // Serialize acceptance for this ride so two drivers cannot win together.
+      await client.query("select pg_advisory_xact_lock(hashtext($1))", [String(rideId)]);
+      const lockedRide = await client.query("select * from rides where id = $1 for update", [rideId]);
+      const currentRide = lockedRide.rows[0];
+      if (!currentRide || currentRide.status !== "searching") {
+        throw new HttpError(409, "This ride has already been accepted or is no longer available.");
+      }
+      if (currentRide.passenger_phone === phone) {
+        throw new HttpError(409, "You can't accept a ride you booked yourself.");
+      }
+      const available = await client.query(
+        "select phone from driver_status where phone = $1 and online for update", [phone]
+      );
+      if (!available.rowCount) throw new HttpError(409, "Go online before accepting a ride.");
+      const offer = await client.query(
+        "select id from ride_offers where ride_id = $1 and driver_phone = $2 and status = 'offered' and expires_at > now() for update",
+        [rideId, phone]
+      );
+      if (!offer.rowCount) throw new HttpError(409, "This offer expired. Wait for the next available request.");
+      const existing = await client.query(
+        "select id from rides where driver_phone = $1 and status in ('accepted', 'arrived', 'in_progress') and id <> $2 limit 1",
+        [phone, rideId]
+      );
+      if (existing.rowCount) throw new HttpError(409, "Complete your current ride before accepting another.");
+      const updated = await client.query(
+        `update rides
+            set status = 'accepted', driver_phone = $2, accepted_at = now(), updated_at = now()
+          where id = $1 and status = 'searching'
+          returning *`,
+        [rideId, phone]
+      );
+      if (!updated.rowCount) throw new HttpError(409, "This ride is no longer available.");
+      await client.query(
+        "update ride_offers set status = case when driver_phone = $2 then 'accepted' else 'cancelled' end, responded_at = now() where ride_id = $1 and status = 'offered'",
+        [rideId, phone]
+      );
+      await client.query(
+        `insert into driver_status (phone, online, updated_at) values ($1, false, now())
+         on conflict (phone) do update set online = false, updated_at = now()`,
+        [phone]
+      );
+      const names = await client.query(
+        `select pu.name as passenger_name, du.name as driver_name
+           from rides r
+           left join lateral (select name from users where phone = r.passenger_phone order by (role = 'passenger') desc limit 1) pu on true
+           left join users du on du.phone = r.driver_phone and du.role = 'driver'
+          where r.id = $1`,
+        [rideId]
+      );
+      await client.query("commit");
+      return { ...updated.rows[0], ...names.rows[0] };
+    } catch (error) {
+      await client.query("rollback").catch(() => {});
+      throw error;
+    }
+  });
+  if (accepted.booking_source === "phone") {
+    try {
+      const driver = await db.query("select name from users where phone = $1 and role = 'driver' limit 1", [phone]);
+      const driverName = driver.rows[0]?.name || "your driver";
+      await sms.sendSms({
+        to: accepted.passenger_phone,
+        text: "GoRide: Your phone booking is confirmed. Passenger: " + (accepted.voice_passenger_name || "Customer") + ". Driver: " + driverName + ". Contact: " + phone + ". Ride ID: " + accepted.id + ". Pickup: " + accepted.pickup + ". Destination: " + accepted.destination + ".",
+        idempotencyKey: "phone-ride-accepted:" + accepted.id
+      });
+    } catch (error) {
+      console.warn("[phone-booking] confirmation SMS not sent:", error.code || "SMS_ERROR");
+    }
+  }
+  return accepted;
+}
+
+/** Skip an offered ride for an approved, online driver (app button or SMS reply "2"). */
+async function declineRideFor({ rideId, phone }) {
+  if (!(await approvedDriver(phone)) || !(await driverOnline(phone))) {
+    throw new HttpError(403, "Only approved drivers who are online can decline ride requests.");
+  }
+  const rideResult = await db.query("select id, status from rides where id = $1", [rideId]);
+  if (!rideResult.rowCount) throw new HttpError(404, "Ride not found.");
+  if (rideResult.rows[0].status !== "searching") throw new HttpError(409, "This ride is no longer available.");
+  const declined = await db.query(
+    `with declined as (
+       update ride_offers set status = 'declined', responded_at = now()
+        where ride_id = $1 and driver_phone = $2 and status = 'offered' and expires_at > now()
+        returning ride_id, driver_phone
+     )
+     insert into ride_declines (ride_id, driver_phone)
+     select ride_id, driver_phone from declined
+     on conflict (ride_id, driver_phone) do nothing`,
+    [rideId, phone]
+  );
+  if (!declined.rowCount) throw new HttpError(409, "This offer is no longer available.");
+  await tryDispatch(rideId, true);
+  return { id: rideId, declined: true };
 }
 
 const liveOfferSql = `exists (select 1 from ride_offers o where o.ride_id = r.id
@@ -1095,6 +1234,7 @@ route("GET", "/api/state", async ({ user }) => {
     serverTime: new Date().toISOString(),
     driver: {
       online: isDriver ? await driverOnline(user.phone) : false,
+      smsMode: isDriver ? await driverSmsMode(user.phone) : false,
       wallet: summary.rows[0].wallet,
       completedRides: summary.rows[0].completed
     },
@@ -1261,12 +1401,46 @@ route("POST", "/api/sms/inbound", async ({ req, body }) => {
   const messageId = clean(body.messageId, 120);
   if (!messageId) throw new HttpError(400, "A unique message ID is required.");
   const text = clean(body.text, 300);
-  const placeDb = await placeDatabase();
-  const out = await smsBooking.handleSms({ from, text, messageId }, {
-    understand: t => placeRag.understand({ text: t }, { limit: 5 }, { db: placeDb }),
-    book: b => createPhoneBooking({ ...b, callerVerified: true, payment: "Cash" }, { receipt: false }),
-    cancel: phone => cancelPhoneRide(phone)
-  });
+  let out;
+  if (smsBooking.parseDriverCommand(text) && await approvedDriver(from)) {
+    out = await smsBooking.handleDriverSms({ from, text }, {
+      setMode: async ({ phone, smsMode }) => {
+        await db.query(
+          `insert into driver_status (phone, online, sms_mode, updated_at)
+           values ($1, $2, $3, now())
+           on conflict (phone) do update
+             set sms_mode = $3,
+                 online = case when $3 then true else driver_status.online end,
+                 updated_at = now()`,
+          [phone, smsMode, smsMode]
+        );
+        return { blocked: false };
+      },
+      setOffline: async phone => {
+        await db.query(
+          `insert into driver_status (phone, online, updated_at) values ($1, false, now())
+           on conflict (phone) do update set online = false, updated_at = now()`,
+          [phone]
+        );
+      },
+      latestOffer: async phone => {
+        const found = await db.query(
+          "select ride_id from ride_offers where driver_phone = $1 and status = 'offered' and expires_at > now() order by offered_at desc limit 1",
+          [phone]
+        );
+        return found.rows[0]?.ride_id || null;
+      },
+      acceptOffer: ({ phone, rideId }) => acceptRideFor({ rideId, phone }),
+      declineOffer: ({ phone, rideId }) => declineRideFor({ rideId, phone })
+    });
+  } else {
+    const placeDb = await placeDatabase();
+    out = await smsBooking.handleSms({ from, text, messageId }, {
+      understand: t => placeRag.understand({ text: t }, { limit: 5 }, { db: placeDb }),
+      book: b => createPhoneBooking({ ...b, callerVerified: true, payment: "Cash" }, { receipt: false }),
+      cancel: phone => cancelPhoneRide(phone)
+    });
+  }
   let smsSent = false;
   if (body.sendReply !== false) {
     try {
@@ -1571,105 +1745,13 @@ route("PATCH", "/api/rides/:id", async ({ user, params, body }) => {
   if (action === "accept") {
     if (user.role !== "driver") throw new HttpError(403, "Only drivers can accept rides.");
     if (ride.passenger_phone === user.phone) throw new HttpError(409, "You can't accept a ride you booked yourself.");
-    if (!(await approvedDriver(user.phone))) {
-      throw new HttpError(403, "Your driver application must be approved before accepting rides.");
-    }
-    if (!(await driverOnline(user.phone))) {
-      throw new HttpError(403, "Go online before accepting a ride.");
-    }
-
-    const accepted = await db.withClient(async client => {
-      await client.query("begin");
-      try {
-        // Serialize acceptance for this ride so two drivers cannot win together.
-        await client.query("select pg_advisory_xact_lock(hashtext($1))", [String(ride.id)]);
-        const lockedRide = await client.query("select * from rides where id = $1 for update", [ride.id]);
-        const currentRide = lockedRide.rows[0];
-        if (!currentRide || currentRide.status !== "searching") {
-          throw new HttpError(409, "This ride has already been accepted or is no longer available.");
-        }
-        const available = await client.query(
-          "select phone from driver_status where phone = $1 and online for update", [user.phone]
-        );
-        if (!available.rowCount) throw new HttpError(409, "Go online before accepting a ride.");
-        const offer = await client.query(
-          "select id from ride_offers where ride_id = $1 and driver_phone = $2 and status = 'offered' and expires_at > now() for update",
-          [ride.id, user.phone]
-        );
-        if (!offer.rowCount) throw new HttpError(409, "This offer expired. Wait for the next available request.");
-        const existing = await client.query(
-          "select id from rides where driver_phone = $1 and status in ('accepted', 'arrived', 'in_progress') and id <> $2 limit 1",
-          [user.phone, ride.id]
-        );
-        if (existing.rowCount) throw new HttpError(409, "Complete your current ride before accepting another.");
-        const updated = await client.query(
-          `update rides
-              set status = 'accepted', driver_phone = $2, accepted_at = now(), updated_at = now()
-            where id = $1 and status = 'searching'
-            returning *`,
-          [ride.id, user.phone]
-        );
-        if (!updated.rowCount) throw new HttpError(409, "This ride is no longer available.");
-        await client.query(
-          "update ride_offers set status = case when driver_phone = $2 then 'accepted' else 'cancelled' end, responded_at = now() where ride_id = $1 and status = 'offered'",
-          [ride.id, user.phone]
-        );
-        await client.query(
-          `insert into driver_status (phone, online, updated_at) values ($1, false, now())
-           on conflict (phone) do update set online = false, updated_at = now()`,
-          [user.phone]
-        );
-        const names = await client.query(
-          `select pu.name as passenger_name, du.name as driver_name
-             from rides r
-             left join lateral (select name from users where phone = r.passenger_phone order by (role = 'passenger') desc limit 1) pu on true
-             left join users du on du.phone = r.driver_phone and du.role = 'driver'
-            where r.id = $1`,
-          [ride.id]
-        );
-        await client.query("commit");
-        return { ...updated.rows[0], ...names.rows[0] };
-      } catch (error) {
-        await client.query("rollback").catch(() => {});
-        throw error;
-      }
-    });
-    if (accepted.booking_source === "phone") {
-      try {
-        const driver = await db.query("select name from users where phone = $1 and role = 'driver' limit 1", [user.phone]);
-        const driverName = driver.rows[0]?.name || "your driver";
-        await sms.sendSms({
-          to: accepted.passenger_phone,
-          text: "GoRide: Your phone booking is confirmed. Passenger: " + (accepted.voice_passenger_name || "Customer") + ". Driver: " + driverName + ". Contact: " + user.phone + ". Ride ID: " + accepted.id + ". Pickup: " + accepted.pickup + ". Destination: " + accepted.destination + ".",
-          idempotencyKey: "phone-ride-accepted:" + accepted.id
-        });
-      } catch (error) {
-        console.warn("[phone-booking] confirmation SMS not sent:", error.code || "SMS_ERROR");
-      }
-    }
+    const accepted = await acceptRideFor({ rideId: ride.id, phone: user.phone });
     return mapRide(accepted, user);
   }
 
   if (action === "decline") {
     if (user.role !== "driver") throw new HttpError(403, "Only drivers can decline rides.");
-    if (!(await approvedDriver(user.phone)) || !(await driverOnline(user.phone))) {
-      throw new HttpError(403, "Only approved drivers who are online can decline ride requests.");
-    }
-    if (ride.status !== "searching") throw new HttpError(409, "This ride is no longer available.");
-    const declined = await db.query(
-      `with declined as (
-         update ride_offers set status = 'declined', responded_at = now()
-          where ride_id = $1 and driver_phone = $2 and status = 'offered' and expires_at > now()
-          returning ride_id, driver_phone
-       )
-       insert into ride_declines (ride_id, driver_phone)
-       select ride_id, driver_phone from declined
-       on conflict (ride_id, driver_phone) do nothing`,
-      [ride.id, user.phone]
-    );
-    if (!declined.rowCount) throw new HttpError(409, "This offer is no longer available.");
-    await tryDispatch(ride.id, true);
-    return { id: ride.id, declined: true };
+    return declineRideFor({ rideId: ride.id, phone: user.phone });
   }
 
   if (action === "arrive") {
@@ -1909,6 +1991,21 @@ route("POST", "/api/driver/availability", async ({ user, body }) => {
     await setDriverOffline(user.phone);
   }
   return { online };
+});
+
+/** Switch SMS-only driver mode on or off from the driver app. */
+route("POST", "/api/driver/sms-mode", async ({ user, body }) => {
+  if (user.role !== "driver") throw new HttpError(403, "Only drivers can change SMS mode.");
+  if (!(await approvedDriver(user.phone))) {
+    throw new HttpError(403, "Your driver application must be approved before using SMS mode.");
+  }
+  const enabled = body.enabled === true;
+  await db.query(
+    `insert into driver_status (phone, online, sms_mode, updated_at) values ($1, false, $2, now())
+     on conflict (phone) do update set sms_mode = $2, updated_at = now()`,
+    [user.phone, enabled]
+  );
+  return { ok: true, smsMode: enabled };
 });
 
 // Exact coordinates never travel in the general state or demand feed.
