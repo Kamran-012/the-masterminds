@@ -32,6 +32,7 @@ const localLlm = require("./lib/local-llm");
 const localOcr = require("./lib/local-ocr");
 const profile = require("./lib/profile");
 const sms = require("./lib/sms");
+const voiceAgent = require("./lib/voice-agent");
 
 const PORT = Number(process.env.APP_PORT || process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -1098,6 +1099,31 @@ route("GET", "/api/state", async ({ user }) => {
     })),
     driverQr
   };
+});
+
+route("POST", "/api/voice/turn", async ({ req, body }) => {
+  const expected = String(process.env.VOICE_BOOKING_WEBHOOK_SECRET || "");
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  const expectedBytes = Buffer.from(expected);
+  const suppliedBytes = Buffer.from(supplied);
+  if (!expected || !supplied || suppliedBytes.length !== expectedBytes.length ||
+      !crypto.timingSafeEqual(suppliedBytes, expectedBytes)) {
+    throw new HttpError(401, "Voice assistant is not authorised.");
+  }
+  try {
+    return await voiceAgent.handleTurn({
+      callId: body.callId,
+      callerPhone: body.callerPhone,
+      callerVerified: body.callerVerified === true,
+      utterance: body.utterance,
+      sessionToken: body.sessionToken
+    });
+  } catch (error) {
+    if (error.code === "GEMINI_NOT_CONFIGURED" || error.code === "GEMINI_REQUEST_FAILED") {
+      throw new HttpError(503, "Nepali voice assistant is temporarily unavailable.");
+    }
+    throw new HttpError(400, error.message || "Could not process this voice turn.");
+  }
 });
 
 route("POST", "/api/voice/bookings", async ({ req, body }) => {

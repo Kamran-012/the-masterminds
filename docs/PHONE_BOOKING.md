@@ -19,17 +19,48 @@ Set these on the server (never in browser JavaScript):
 
 SMS delivery is disabled unless an SMS provider is configured. A failed SMS does not undo an accepted ride; the server logs a safe provider error code.
 
-## Voice platform contract
+## Nepali voice conversation contract
 
-Connect a Nepal-reachable inbound telephone number and a Nepali speech agent to this endpoint. The voice agent should collect the caller name, repeat back the caller's details, convert Nepali speech/place names to canonical names supported by GoRide's place index, verify that the caller controls the phone number (for example, through the provider's OTP/verification step), and only then submit the completed booking.
+The server now includes a Nepali-only conversation endpoint: `POST /api/voice/turn`. The telephony provider handles the phone audio and speech recognition, then sends each Nepali transcript to this endpoint. Use Google Cloud Speech-to-Text with locale `ne-NP` for recognition; Google lists Nepali support in its language table. A Nepali-capable TTS service reads the returned `say` text to the caller.
 
-Send HTTPS JSON with an Authorization bearer token:
+Send every turn over HTTPS with the same private bearer secret:
 
 ```http
-POST /api/voice/bookings
+POST /api/voice/turn
 Authorization: Bearer <VOICE_BOOKING_WEBHOOK_SECRET>
 Content-Type: application/json
 ```
+
+First turn:
+
+```json
+{
+  "callId": "provider-unique-call-id",
+  "callerPhone": "98XXXXXXXX",
+  "callerVerified": false,
+  "utterance": ""
+}
+```
+
+The response contains a Nepali `say` prompt and an encrypted `sessionToken`. For each later turn, send the same call ID and caller phone, the latest Nepali transcript, the latest session token, and `callerVerified: true` only after the phone provider has actually verified control of the caller's number:
+
+```json
+{
+  "callId": "provider-unique-call-id",
+  "callerPhone": "98XXXXXXXX",
+  "callerVerified": true,
+  "utterance": "मेरो नाम ... हो, ... बाट ... जानु छ।",
+  "sessionToken": "<sessionToken from previous response>"
+}
+```
+
+The assistant collects the passenger name, pickup, destination, vehicle and payment method; reads the complete summary back in Nepali; and waits for a clear confirmation. It returns `bookingReady: true` and a `bookingPayload` only after confirmation and caller verification. The telephony adapter must then POST that payload to `/api/voice/bookings` with the same bearer secret. Read the booking result back to the caller in Nepali. Never create a ride based only on a partial transcript or an unconfirmed summary.
+
+The encrypted session token carries the conversation state between turns and expires after 15 minutes. Do not log it or expose the webhook secret to the browser or caller. The model only extracts fields; GoRide's existing booking endpoint remains responsible for validating place names, calculating the fare, creating the ride and dispatching drivers.
+
+## Phone booking creation endpoint
+
+After the caller confirms, send the payload to `POST /api/voice/bookings`:
 
 ```json
 {
@@ -44,14 +75,7 @@ Content-Type: application/json
 }
 ```
 
-Required fields:
-- `callId`: stable unique ID for the call; retries with the same ID are idempotent.
-- `callerPhone`: Nepal mobile number in local or +977 format.
-- `callerVerified`: must be true only after the voice platform has verified the caller's phone ownership.
-- `pickup` and `destination`: names that resolve through GoRide's existing place index.
-- `vehicle`: `Bike`, `Car`, or `Auto / E-rickshaw`.
-
-The endpoint rejects unknown stops rather than inventing coordinates. The voice agent should ask the caller to repeat or choose a clearer nearby landmark when a stop cannot be resolved. The API response includes the ride ID and fare; the voice agent can read the summary back to the caller. SMS receipt is sent immediately when configured, and the driver-confirmation SMS is sent after acceptance.
+The booking endpoint rejects unknown stops rather than inventing coordinates. If a stop cannot be resolved, the voice assistant should ask for a clearer nearby landmark. The response includes the ride ID and fare; SMS receipt is sent immediately when configured, and driver-confirmation SMS is sent after acceptance.
 
 ## Telephony deployment
 
