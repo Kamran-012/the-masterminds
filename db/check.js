@@ -50,6 +50,8 @@ async function main() {
     "028_user_profile_photo",
     "029_security_controls",
     "030_trip_options",
+    "031_phone_bookings",
+    "032_voice_phone_verification",
     "033_birat_medical_coords"
   ];
   const expectedIndexes = [
@@ -74,7 +76,10 @@ async function main() {
     "safety_events_ride_idx",
     "safety_events_open_idx",
     "fraud_signals_subject_idx",
-    "fraud_signals_level_idx"
+    "fraud_signals_level_idx",
+    "rides_voice_call_id_unique",
+    "rides_phone_bookings_recent",
+    "voice_phone_verifications_phone_recent"
   ];
   const indexResult = await db.query(
     "select indexname from pg_indexes where schemaname = 'public' and indexname = any($1::text[])",
@@ -116,6 +121,14 @@ async function main() {
   );
   const foundAuditTables = new Set(auditTableRows.rows.map(row => row.table_name));
   const missingAuditTables = auditTables.filter(name => !foundAuditTables.has(name));
+
+  const voiceVerificationTables = ["voice_phone_verifications"];
+  const voiceVerificationRows = await db.query(
+    "select table_name from information_schema.tables where table_schema = 'public' and table_name = any($1::text[])",
+    [voiceVerificationTables]
+  );
+  const foundVoiceVerificationTables = new Set(voiceVerificationRows.rows.map(row => row.table_name));
+  const missingVoiceVerificationTables = voiceVerificationTables.filter(name => !foundVoiceVerificationTables.has(name));
 
   const auditTriggers = ["admin_action_log_no_update"];
   const auditTriggerRows = await db.query(
@@ -170,6 +183,7 @@ async function main() {
     ...(!genderColumn.rowCount ? ["driver_applications.gender"] : []),
     ...missingPaymentTables.map(name => `table ${name}`),
     ...missingAuditTables.map(name => `table ${name}`),
+    ...missingVoiceVerificationTables.map(name => `table ${name}`),
     ...missingAuditTriggers.map(name => `trigger ${name}`),
     ...missingAccountLinkTables.map(name => `table ${name}`),
     ...missingAssistiveTables.map(name => `table ${name}`),

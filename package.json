@@ -9,13 +9,14 @@
     "db:migrate": "node db/migrate.js",
     "db:seed": "node db/seed.js",
     "db:drift": "node scripts/db-drift.js",
-    "test": "node --test",
+    "test": "node --test && npm run test:ivr",
     "build:realtime": "esbuild public/realtime-entry.js --bundle --format=esm --platform=browser --outfile=public/realtime.js",
     "realtime:smoke": "node scripts/realtime-smoke.mjs",
     "db:smoke": "node scripts/db-integrity-smoke.js",
     "e2e:admin-audit": "node scripts/e2e-admin-audit.js",
     "places:sync": "node scripts/sync-place-records.js",
-    "places:build": "node scripts/build-biratnagar-places.js"
+    "places:build": "node scripts/build-biratnagar-places.js",
+    "test:ivr": "python3 -m unittest discover -s telephony/asterisk/tests -v"
   },
   "engines": {
     "node": ">=20.12.0"
