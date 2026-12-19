@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>GoRide Place AI · understands how Biratnagar talks</title>
+  <meta name="description" content="Type or say a Biratnagar ride request in Nepali, Maithili, Hindi or English and watch GoRide's place AI find the pickup and drop.">
+  <meta name="theme-color" content="#0f1b2d">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" crossorigin="anonymous">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Mukta:wght@500;700&display=swap">
+  <link rel="stylesheet" href="/ui.css">
+  <link rel="stylesheet" href="/place-ai-demo.css">
+</head>
+<body class="pai">
+  <header class="pai-top">
+    <a class="pai-brand" href="/" aria-label="GoRide home"><img src="/brand/goride-wordmark-white.svg" alt="GoRide" height="22"></a>
+    <span class="pai-top-tag">Place AI</span>
+    <nav class="pai-tabs" role="tablist" aria-label="Demo sections">
+      <button class="pai-tab is-active" role="tab" aria-selected="true" aria-controls="paneTry" id="tabTry" data-pane="paneTry">Try it</button>
+      <button class="pai-tab" role="tab" aria-selected="false" aria-controls="paneTest" id="tabTest" data-pane="paneTest">Test set</button>
+    </nav>
+  </header>
+
+  <main class="pai-main">
+    <section class="pai-panel">
+      <div id="paneTry" role="tabpanel" aria-labelledby="tabTry" class="pai-pane">
+        <h1 class="pai-title">Say it the way Biratnagar says it.</h1>
+        <p class="pai-lede">Nepali, Maithili, Hindi or English, with landmarks like <em>pachhadi</em>, <em>agadi</em> or <em>najik</em>. GoRide finds the real pickup and drop, and says how sure it is.</p>
+
+        <form id="askForm" class="pai-ask" autocomplete="off">
+          <label for="askText" class="sr-only">Ride request</label>
+          <textarea id="askText" rows="2" maxlength="300" placeholder="Rani Mandir pachhadi bata Traffic Chowk" required></textarea>
+          <div class="pai-ask-row">
+            <div class="pai-voice" id="voiceBox" hidden>
+              <button type="button" id="micBtn" class="pai-mic" aria-label="Speak your request" aria-pressed="false">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
+              </button>
+              <label for="voiceLang" class="sr-only">Voice language</label>
+              <select id="voiceLang" title="Voice language">
+                <option value="ne-NP">नेपाली</option>
+                <option value="hi-IN">हिन्दी / मैथिली</option>
+                <option value="en-IN">English</option>
+              </select>
+            </div>
+            <button type="submit" class="pai-go" id="goBtn">Find places</button>
+          </div>
+          <p class="pai-voice-note" id="voiceNote" aria-live="polite"></p>
+        </form>
+
+        <div class="pai-examples" aria-label="Examples">
+          <span class="pai-examples-label">Try</span>
+          <button type="button" class="pai-chip" data-text="Rani Mandir pachhadi bata Traffic Chowk"><b>Nepali</b> Rani Mandir pachhadi bata Traffic Chowk</button>
+          <button type="button" class="pai-chip" data-text="ट्राफिक चोकबाट कोशी अस्पताल"><b>नेपाली</b> ट्राफिक चोकबाट कोशी अस्पताल</button>
+          <button type="button" class="pai-chip" data-text="hamra Bargachhi s Nobel jayeb"><b>Maithili</b> hamra Bargachhi s Nobel jayeb</button>
+          <button type="button" class="pai-chip" data-text="trafic chok bata kosi haspatal"><b>Typos</b> trafic chok bata kosi haspatal</button>
+          <button type="button" class="pai-chip" data-text="bus stand se Birat Medical tak"><b>Hindi</b> bus stand se Birat Medical tak</button>
+          <button type="button" class="pai-chip" data-text="mero sathi ko ghar bata college samma"><b>Too vague</b> mero sathi ko ghar bata college samma</button>
+        </div>
+
+        <div id="result" class="pai-result" aria-live="polite" hidden>
+          <div id="verdict" class="pai-verdict"></div>
+          <div class="pai-ends">
+            <article class="pai-end" id="endPickup"></article>
+            <article class="pai-end" id="endDrop"></article>
+          </div>
+          <p class="pai-meta" id="meta"></p>
+        </div>
+        <p id="askError" class="pai-error" role="alert" hidden></p>
+      </div>
+
+      <div id="paneTest" role="tabpanel" aria-labelledby="tabTest" class="pai-pane" hidden>
+        <h1 class="pai-title">How often does it get it right?</h1>
+        <p class="pai-lede"><span id="caseCount">50</span> real ride requests the way people in Biratnagar say them: mixed languages, misspellings, “behind the temple” phrases, and places it should not pretend to know. The answers were written by hand, not by the AI.</p>
+        <button type="button" id="runAll" class="pai-go pai-go-wide">Run the test set</button>
+        <div id="runProgress" class="pai-progress" hidden><span></span></div>
+        <div id="scoreTiles" class="pai-tiles" hidden></div>
+        <div id="langBars" class="pai-langs" hidden></div>
+        <ol id="caseList" class="pai-cases"></ol>
+      </div>
+
+      <footer class="pai-foot">
+        <span id="attribution">Map data © OpenStreetMap contributors, ODbL 1.0</span>
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Licence</a>
+      </footer>
+    </section>
+
+    <section class="pai-map-wrap" aria-label="Map of Biratnagar">
+      <div id="map" class="pai-map"></div>
+      <div class="pai-legend" aria-hidden="true">
+        <span><i class="pai-dot pai-dot-a">A</i>Pickup</span>
+        <span><i class="pai-dot pai-dot-b">B</i>Drop</span>
+        <span><i class="pai-dot pai-dot-c"></i>Other candidates</span>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
+  <script src="/place-ai-score.js"></script>
+  <script src="/place-ai-demo.js"></script>
+</body>
+</html>
