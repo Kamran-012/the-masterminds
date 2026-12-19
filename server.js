@@ -1414,15 +1414,15 @@ route("POST", "/api/sms/inbound", async ({ req, body }) => {
                  updated_at = now()`,
           [phone, smsMode, smsMode]
         );
-        return { blocked: false };
-      },
-      setOffline: async phone => {
-        await db.query(
-          `insert into driver_status (phone, online, updated_at) values ($1, false, now())
-           on conflict (phone) do update set online = false, updated_at = now()`,
+        if (!smsMode) return { blocked: false, noLocation: false };
+        // Dispatch only finds drivers with a location from the last 30 minutes.
+        const fresh = await db.query(
+          "select 1 from driver_locations where phone = $1 and role = 'driver' and updated_at > now() - interval '30 minutes' limit 1",
           [phone]
         );
+        return { blocked: false, noLocation: !fresh.rowCount };
       },
+      setOffline: phone => setDriverOffline(phone),
       latestOffer: async phone => {
         const found = await db.query(
           "select ride_id from ride_offers where driver_phone = $1 and status = 'offered' and expires_at > now() order by offered_at desc limit 1",

@@ -26,9 +26,9 @@ A driver can switch to SMS mode when data is weak. The driver app has an **SMS m
 
 | Driver texts | What happens |
 |---|---|
-| `SMS ON` | Turns SMS mode on and the driver online. Ride offers arrive by SMS. |
+| `SMS ON` | Turns SMS mode on and the driver online. Ride offers arrive by SMS. If the driver has no location from the last 30 minutes, the reply asks them to open the app once and share location. |
 | `SMS OFF` | Turns SMS mode off. Offers arrive in the app only. |
-| `OFFLINE` | Stops new offers. |
+| `OFFLINE` | Stops new offers, cancels pending offers, and clears the live location (same as the app switch). |
 | `1` or `1 <rideId>` | Accepts the latest open offer, or the named offer (`lib/sms-booking.js`). |
 | `2` or `2 <rideId>` | Skips that offer. Dispatch tries the next driver. |
 
@@ -36,6 +36,7 @@ Offer text: `GoRide: <pickup> bata <destination>, <vehicle>, NPR <fare>. Reply 1
 A driver in SMS mode may have no live app GPS. Dispatch accepts the driver's last known location if it is
 at most 30 minutes old and the driver is online. Accepting uses the same ride lock as the app button, so two
 drivers cannot win together. The rider still gets the usual confirmation SMS when the ride is accepted.
+Accepting a ride sets the driver offline, so after the trip the driver texts `SMS ON` again to go back online.
 
 ## Gateway contract
 
