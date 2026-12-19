@@ -837,6 +837,71 @@ route("GET", "/api/admin/overview", async ({ user, req }) => {
   };
 });
 
+/** GET /api/admin/trends?days=14: one row per day (Nepal time) for the admin charts.
+ * Ride counts are grouped by the day a ride was requested; fares by the day a trip was completed. */
+route("GET", "/api/admin/trends", async ({ user, req }) => {
+  if (user.role !== "admin") throw new HttpError(403, "Only an admin can view the operations console.");
+  const url = new URL(req.url, "http://localhost");
+  const asked = Number.parseInt(url.searchParams.get("days") || "14", 10);
+  const days = [7, 14, 30, 90].includes(asked) ? asked : 14;
+  const result = await db.query(
+    `with days as (
+       select generate_series(
+                (now() at time zone 'Asia/Kathmandu')::date - ($1::int - 1),
+                (now() at time zone 'Asia/Kathmandu')::date,
+                interval '1 day')::date as day
+     ),
+     requested as (
+       select (created_at at time zone 'Asia/Kathmandu')::date as day,
+              count(*)::int as requested,
+              count(*) filter (where status = 'completed')::int as completed,
+              count(*) filter (where status in ('cancelled', 'declined'))::int as cancelled
+         from rides
+        where created_at >= now() - make_interval(days => $1::int + 1)
+        group by 1
+     ),
+     earned as (
+       select (completed_at at time zone 'Asia/Kathmandu')::date as day,
+              coalesce(sum(fare), 0)::bigint as fare,
+              coalesce(sum(commission), 0)::bigint as commission,
+              coalesce(sum(driver_earning), 0)::bigint as driver_earning,
+              count(*)::int as trips
+         from rides
+        where status = 'completed' and completed_at >= now() - make_interval(days => $1::int + 1)
+        group by 1
+     )
+     select to_char(d.day, 'YYYY-MM-DD') as day,
+            coalesce(r.requested, 0) as requested,
+            coalesce(r.completed, 0) as completed,
+            coalesce(r.cancelled, 0) as cancelled,
+            coalesce(e.fare, 0) as fare,
+            coalesce(e.commission, 0) as commission,
+            coalesce(e.driver_earning, 0) as driver_earning,
+            coalesce(e.trips, 0) as trips
+       from days d
+       left join requested r on r.day = d.day
+       left join earned e on e.day = d.day
+      order by d.day`,
+    [days]
+  );
+  return {
+    generatedAt: new Date().toISOString(),
+    days,
+    timezone: "Asia/Kathmandu",
+    series: result.rows.map(row => ({
+      day: row.day,
+      requested: Number(row.requested),
+      completed: Number(row.completed),
+      cancelled: Number(row.cancelled),
+      open: Math.max(0, Number(row.requested) - Number(row.completed) - Number(row.cancelled)),
+      fare: Number(row.fare),
+      commission: Number(row.commission),
+      driverEarning: Number(row.driver_earning),
+      trips: Number(row.trips)
+    }))
+  };
+});
+
 
 /* Instant Neighbour Dispatch (IND): rank in one pass, then broadcast concurrently. */
 const DRIVER_OFFER_SECONDS = 20;
