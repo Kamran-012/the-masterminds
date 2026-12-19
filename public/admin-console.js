@@ -493,6 +493,37 @@
     // Keep the two queues fresh while the page is open, without hammering the database.
     timer = setInterval(() => { if (document.visibilityState === "visible") refreshAll(); }, 30000);
   }
+  /* Live queues. app.js already re-reads /api/state every 1.5 s. When a ride or a driver
+     application appears or changes status (a phone booking, an accept, a cancel), reload the
+     queues straight away instead of waiting for the 30 s refresh or a page reload. */
+  let lastSignature = null, liveTimer;
+  function liveSignature() {
+    const current = window.GoRide?.state?.() || {};
+    const rides = (current.rides || []).map(r => r.id + ":" + r.status);
+    const apps = (current.applications || []).map(a => a.id + ":" + a.status);
+    return rides.join(",") + "|" + apps.join(",");
+  }
+  function onStateUpdated() {
+    if (!started) return;
+    const signature = liveSignature();
+    if (lastSignature === null) { lastSignature = signature; return; }
+    if (signature === lastSignature) return;
+    lastSignature = signature;
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(refreshQueues, 200); // one reload for a burst of changes
+  }
+  async function refreshQueues() {
+    if (state.busy) { liveTimer = setTimeout(refreshQueues, 500); return; }
+    state.busy = true;
+    try {
+      await Promise.all([loadApprovals(), loadWaiting(), loadRecords()]);
+      setError("");
+      $("adminOpsUpdated").textContent = "Updated " + clock(Date.now());
+    } catch { /* the next 30 s refresh shows any error */ }
+    finally { state.busy = false; }
+  }
+  window.addEventListener("goride:state-updated", onStateUpdated);
+
   window.addEventListener("goride:authenticated", e => { if (e.detail?.role === "admin") start(); });
   if (window.GoRide?.getSession?.()?.role === "admin") start();
   window.addEventListener("pagehide", () => clearInterval(timer));
