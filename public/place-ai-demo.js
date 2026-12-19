@@ -106,7 +106,9 @@
 
   /* ----------------------------- asking ------------------------------ */
   async function understand(text) {
-    const res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, limit: 5 }) });
+    const body = { text, limit: 5 };
+    if (!$("useLlm").checked) body.llm = false; // rules scorer only (docs/PLACE_AI.md)
+    const res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (res.status === 404) throw new Error("The place AI isn't on this deployment yet. It needs the branch with /api/places/understand.");
     if (res.status === 429) throw new Error("Too many lookups in a minute. Wait a moment and try again.");
     if (!res.ok) { let msg = ""; try { msg = (await res.json()).error; } catch {} throw new Error(msg || `The place AI answered with an error (${res.status}).`); }
@@ -144,6 +146,7 @@
     }
     const best = (res.candidates || [])[0];
     if (best && best.approx) el.append(h("span", { class: "pai-approx", text: "Spot is approximate" }));
+    if (res.chosenBy) el.append(h("span", { class: "pai-chosen", text: res.chosenBy === "llm" ? "Picked by AI" : "Picked by rules" }));
     const bar = h("span");
     el.append(h("div", { class: "pai-conf", title: "How sure the AI is" }, h("div", { class: "pai-conf-bar" }, bar), h("span", { class: "pai-conf-num", text: pct(res.confidence) })));
     requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = Math.max(3, Math.round((res.confidence || 0) * 100)) + "%"; }));
@@ -189,6 +192,8 @@
     const meta = $("meta"); meta.replaceChildren();
     if (resp.normalized) meta.append("Read as ", h("code", { text: resp.normalized }), " · ");
     if (resp.data && resp.data.places) meta.append(`${Number(resp.data.places).toLocaleString()} Biratnagar places · `);
+    if (resp.method === "llm" && resp.llm && resp.llm.used) meta.append(`AI pick${resp.llm.model ? " by " + resp.llm.model : ""} from ${resp.retrieval === "postgres" ? "database" : "built-in"} candidates · `);
+    else if (resp.method === "rules") meta.append(`rules pick${resp.llm && resp.llm.error ? " (AI unavailable)" : ""} · `);
     if (Number.isFinite(resp.tookMs)) meta.append(`answered in ${resp.tookMs < 10 ? resp.tookMs.toFixed(1) : Math.round(resp.tookMs)} ms`);
     if (resp.warning) meta.append(h("br"), resp.warning);
     if (resp.attribution) $("attribution").textContent = resp.attribution.replace(/\s*\(https?:[^)]*\)/, "");

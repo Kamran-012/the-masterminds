@@ -10,19 +10,21 @@
   or **Would hand over to a person** (any end with confidence below 50% or not found).
 - The **Test set** tab runs every case below against the live endpoint and shows accuracy by language.
   Click a case to see it on the map.
+- **AI pick** (on by default) lets the resolver's language model choose among retrieved candidates. Turn it off to send `"llm": false` and see the rules scorer alone. The result shows which one picked each place.
 - `?q=...` opens the page with a request already run. `?api=https://host` sends requests to another deployment.
 
 The page only reads fields documented in PLACE_AI.md and ignores extra ones, so the resolver can add fields
 (for example from a retrieval + LLM step) without breaking it.
 
-**Test set:** `public/place-ai-cases.json`, 51 requests: English, romanized Nepali, Devanagari, Maithili, Hindi,
+**Test set:** `public/place-ai-cases.json`, 59 requests: English, romanized Nepali, Devanagari, Maithili, Hindi,
 misspellings, relation words (pachhadi, agadi, najik, samunne, lagme), OpenStreetMap-only places, and requests that
 should go to a person (outside the city, too vague). Expected answers were written by hand, not copied from the resolver.
 
 ```
-node scripts/place-ai-eval.js                 # offline, against lib/place-ai.js
+node scripts/place-ai-eval.js                 # offline, rules only, against lib/place-ai.js
 node scripts/place-ai-eval.js --verbose       # every case, not only misses
 node scripts/place-ai-eval.js --url https://the-masterminds.vercel.app
+node scripts/place-ai-eval.js --url https://the-masterminds.vercel.app --rules-only   # llm:false, deterministic
 node scripts/place-ai-eval.js --json          # summary as JSON
 node scripts/place-ai-eval.js --min 0.85      # exit 1 below 85%
 ```

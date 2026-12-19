@@ -57,6 +57,10 @@ body.pai {
 .pai-mic[aria-pressed="true"] { background: var(--gr-accent); color: #fff; animation: pai-pulse 1.2s infinite; }
 @keyframes pai-pulse { 0% { box-shadow: 0 0 0 0 rgba(217,48,14,.45); } 100% { box-shadow: 0 0 0 14px rgba(217,48,14,0); } }
 .pai-voice select { font: 500 13px "Mukta", var(--gr-font); border: 1px solid var(--gr-line); border-radius: var(--gr-radius-sm); padding: 6px; background: var(--gr-surface-2); color: var(--gr-ink); }
+.pai-llm { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--gr-ink-2); margin-left: auto; cursor: pointer; }
+.pai-llm input { accent-color: var(--gr-accent); width: 16px; height: 16px; }
+.pai-llm + .pai-go { margin-left: 0; }
+.pai-chosen { display: inline-block; margin: 8px 0 0 6px; font-size: 12px; font-weight: 600; color: var(--gr-ink-2); background: var(--gr-surface-3); border-radius: var(--gr-radius-pill); padding: 3px 9px; }
 .pai-voice-note { margin: 6px 4px 0; font-size: 13px; color: var(--gr-muted); min-height: 0; }
 .pai-voice-note:empty { display: none; }
 .pai-go {
