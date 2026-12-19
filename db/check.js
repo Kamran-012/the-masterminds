@@ -121,6 +121,14 @@ async function main() {
   const foundAuditTables = new Set(auditTableRows.rows.map(row => row.table_name));
   const missingAuditTables = auditTables.filter(name => !foundAuditTables.has(name));
 
+  const voiceVerificationTables = ["voice_phone_verifications"];
+  const voiceVerificationRows = await db.query(
+    "select table_name from information_schema.tables where table_schema = 'public' and table_name = any($1::text[])",
+    [voiceVerificationTables]
+  );
+  const foundVoiceVerificationTables = new Set(voiceVerificationRows.rows.map(row => row.table_name));
+  const missingVoiceVerificationTables = voiceVerificationTables.filter(name => !foundVoiceVerificationTables.has(name));
+
   const auditTriggers = ["admin_action_log_no_update"];
   const auditTriggerRows = await db.query(
     "select tgname from pg_trigger where not tgisinternal and tgname = any($1::text[])",
@@ -170,6 +178,7 @@ async function main() {
     ...(!genderColumn.rowCount ? ["driver_applications.gender"] : []),
     ...missingPaymentTables.map(name => `table ${name}`),
     ...missingAuditTables.map(name => `table ${name}`),
+    ...missingVoiceVerificationTables.map(name => `table ${name}`),
     ...missingAuditTriggers.map(name => `trigger ${name}`),
     ...missingAccountLinkTables.map(name => `table ${name}`),
     ...missingAssistiveTables.map(name => `table ${name}`),
