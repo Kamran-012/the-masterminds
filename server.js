@@ -15,6 +15,7 @@ const adminAccess = require("./lib/admin-access");
 const { adminAuthUserIds } = adminAccess;
 const { isTrustedWrite, retryAfter, overLimit, clientAddress } = require("./lib/request-policy");
 const { subscriptionState } = require("./lib/subscriptions");
+const roadEta = require("./lib/road-eta");
 const { migrationState } = require("./lib/db-health");
 const places = require("./lib/places");
 const placeAi = require("./lib/place-ai");
@@ -950,7 +951,7 @@ async function dispatchNextOffer(rideId, refill = false) {
       const latDelta = radiusKm / 110.574;
       const lngDelta = radiusKm / Math.max(1, 111.320 * Math.cos(pickupLat * Math.PI / 180));
       const driverRows = await client.query(
-        `select l.phone, l.name, l.lat, l.lng, a.vehicle, a.gender,
+        `select l.phone, l.name, l.lat, l.lng, l.heading_deg, a.vehicle, a.gender,
                 coalesce(s.online, false) as online,
                 (select count(*)::int from rides r where r.driver_phone = l.phone and r.status in ('accepted', 'arrived', 'in_progress')) as active_rides,
                 (select round(avg(r.rating)::numeric, 2) from rides r where r.driver_phone = l.phone and r.status = 'completed' and r.rating is not null) as average_rating,
@@ -972,12 +973,12 @@ async function dispatchNextOffer(rideId, refill = false) {
             and l.phone <> $6`,
         [rideId, pickupLat - latDelta, pickupLat + latDelta, pickupLng - lngDelta, pickupLng + lngDelta, ride.passenger_phone]
       );
-      const ranked = matching.rankCandidates(
-        { vehicle: ride.vehicle, pickupLat, pickupLng, requestedFemaleDriver: Boolean(ride.requested_female_driver) },
-        driverRows.rows.map(driver => ({
+      const rideForRanking = { vehicle: ride.vehicle, pickupLat, pickupLng, requestedFemaleDriver: Boolean(ride.requested_female_driver) };
+      const candidates = driverRows.rows.map(driver => ({
           phone: driver.phone, name: driver.name, vehicle: driver.vehicle,
           female: String(driver.gender || "").toLowerCase() === "female",
           lat: Number(driver.lat), lng: Number(driver.lng), online: driver.online,
+          headingDeg: driver.heading_deg == null ? null : Number(driver.heading_deg),
           approved: true, activeRides: Number(driver.active_rides),
           rating: driver.average_rating == null ? 4 : Number(driver.average_rating),
           ratingCount: Number(driver.rating_count || 0),
@@ -986,8 +987,16 @@ async function dispatchNextOffer(rideId, refill = false) {
           acceptedOffers: Number(driver.accepted_offers || 0),
           respondedOffers: Number(driver.responded_offers || 0),
           lastSeenMin: Number(driver.last_seen_min)
-        }))
-      );
+        }));
+      // Rank once by straight line to find the nearest few, ask the road router for their
+      // real arrival times in one request, then rank again. No road times: the first ranking stands.
+      const nearest = matching.rankCandidates(rideForRanking, candidates)
+        .sort((a, b) => a.distanceKm - b.distanceKm).slice(0, roadEta.MAX_DRIVERS);
+      const roadTimes = nearest.length
+        ? await roadEta.roadTimes({ lat: pickupLat, lng: pickupLng },
+          nearest.map(item => candidates.find(driver => driver.phone === item.phone)), { vehicle: ride.vehicle })
+        : new Map();
+      const ranked = matching.rankCandidates(rideForRanking, candidates, { roadTimes });
       const round = occupied ? Math.max(0, dispatchRound - 1) : dispatchRound;
       const band = matching.dispatchBand(ranked, 4 + round * 4);
       const batch = band.candidates.slice(0, DRIVER_OFFER_BATCH_SIZE - occupied);
@@ -2205,7 +2214,15 @@ route("POST", "/api/locations", async ({ user, body }) => {
         `insert into driver_locations (id, name, phone, role, lat, lng, updated_at)
          values ($1, $2, $3, $4, $5, $6, now())
          on conflict (id) do update
-           set name = excluded.name, lat = excluded.lat, lng = excluded.lng, updated_at = now()`,
+           set name = excluded.name, lat = excluded.lat, lng = excluded.lng, updated_at = now(),
+               -- Direction of travel from the last point, once the driver has moved about 20 m.
+               heading_deg = case
+                 when abs(excluded.lat - driver_locations.lat) + abs(excluded.lng - driver_locations.lng) < 0.0002
+                   then driver_locations.heading_deg
+                 else mod((degrees(atan2(
+                   (excluded.lng - driver_locations.lng) * cos(radians(excluded.lat)),
+                   excluded.lat - driver_locations.lat)) + 360)::numeric, 360)::real
+               end`,
         [locationId, user.name, user.phone, user.role, lat, lng]
       );
       await client.query("commit");
