@@ -8,10 +8,10 @@ the call system. This endpoint only reports what it understood and how sure it i
 - **Fast and offline.** Answers come from memory (~1–5 ms, plus about 0.3 s once
   per server instance to build the index). No database, no map API, no model call.
   It keeps working when Neon is down.
-- **Knowledge.** Every named OpenStreetMap feature in and around Biratnagar
-  (temples, chowks, schools, hospitals, shops, roads, tols, wards…) from
+- **Knowledge.** Named OpenStreetMap features in and around Biratnagar from
   `geo/biratnagar-places.json`, plus hand-made local aliases in
-  `lib/biratnagar-landmarks.js`.
+  `lib/biratnagar-landmarks.js`. See [Current data](#current-data) for what is
+  in there today and what is still missing.
 - **Languages.** Nepali (Devanagari or romanized), Maithili, Hindi and English,
   including mixes. The request can be ASR output with spelling errors.
 
@@ -122,8 +122,54 @@ Send the chosen `bookingName` values as `pickup` and `destination` to
 `POST /api/voice/bookings`. That endpoint resolves names through `placeIndex()`,
 which now includes every knowledge-base place. Names from this knowledge base
 match only exactly, so free text the caller said is still rejected with 422 there.
-Where a name also exists in the `place_aliases` table, the booking uses the
-table's coordinate.
+
+When a name exists in more than one source, the coordinate comes from the first of:
+
+1. places verified on OpenStreetMap;
+2. the `place_aliases` table;
+3. hand estimates.
+
+This matters for the seeded `Birat Medical College` row. It sits at
+26.4378, 87.2881, about 9.6 km from the mapped hospital in Tankisinuwari
+(26.5234, 87.2789), so bookings now use the mapped point. The table itself is
+unchanged.
+
+## Current data
+
+`geo/biratnagar-places.json` holds **1,124 named places**, with OpenStreetMap
+data as of 2026-12-03:
+
+| Category | Count |
+|---|---|
+| schools | 180 |
+| roads | 163 |
+| banks | 141 |
+| places of worship | 135 |
+| restaurants | 126 |
+| tols and villages | 65 |
+| hospitals and clinics | 41 |
+| chowks | 14 |
+| other | rest |
+
+Thirty-seven hand-made landmarks are added on top. Twelve of them matched an
+OpenStreetMap feature and now use its coordinate; the hand estimates were off by
+150 m to 9.6 km. The other 25 keep their estimate and are flagged `approx`,
+including Traffic Chowk, Koshi Hospital and Rani Mandir.
+
+**Source.** This session could not reach overpass-api.de: the connection was
+reset even after the host was allowed. So this build comes from the
+[Humanitarian OpenStreetMap Team's Nepal export](https://data.humdata.org/organization/hot)
+(`scripts/import-hot-osm-export.py`). It is the same OpenStreetMap data, but
+split into theme layers that only carry some tags. As a result:
+
+- Chowks mapped only as road junctions, and named features outside the themes,
+  are missing.
+- There are no ward boundaries, so `ward` is `null` and a ward-only request is
+  `not_found`.
+
+Re-run the Overpass build below when overpass-api.de is reachable. It fetches
+every named node, way and relation plus the ward boundaries, and the resolver
+picks the new file up with no code change.
 
 ## What it understands
 
@@ -161,8 +207,16 @@ table's coordinate.
 ## Updating the map data
 
 ```
-node scripts/build-biratnagar-places.js      # needs network access to overpass-api.de
+node scripts/build-biratnagar-places.js      # full build; needs network access to overpass-api.de
 npm test
+```
+
+Fallback, from the Humanitarian OpenStreetMap Team's Nepal export (themes only, no wards):
+
+```
+pip install pyarrow fsspec aiohttp
+python3 scripts/import-hot-osm-export.py /tmp/hot.json
+node scripts/build-biratnagar-places.js --input /tmp/hot.json --source hot --osm-date 2026-12-03
 ```
 
 The script queries Overpass for every named node, way and relation in the box

@@ -137,3 +137,65 @@ test("every resolution stays fast", () => {
   const perCallMs = Number(process.hrtime.bigint() - started) / 1e6 / 200;
   assert.ok(perCallMs < 25, `average ${perCallMs.toFixed(2)} ms`);
 });
+
+/* ------------------- real OpenStreetMap data (geo/biratnagar-places.json) ------------------- */
+
+const osmData = require("../geo/biratnagar-places.json");
+
+test("the knowledge base holds real OpenStreetMap places with credit", () => {
+  assert.ok(osmData.places.length > 1000, `${osmData.places.length} places`);
+  assert.match(osmData.attribution, /OpenStreetMap contributors/);
+  const stats = placeAi.stats();
+  assert.ok(stats.curatedVerified >= 10, "hand-made landmarks are pinned to their mapped coordinates");
+  for (const place of osmData.places) {
+    assert.ok(place.lat > 26.37 && place.lat < 26.57 && place.lng > 87.19 && place.lng < 87.37, place.name);
+  }
+});
+
+test("hand estimates are replaced by mapped coordinates", () => {
+  const near = (r, lat, lng, metres) => assert.ok(KM(r, { lat, lng }) * 1000 < metres, `${r.name} at ${r.lat},${r.lng}`);
+  near(single("Birat medical college"), 26.52338, 87.27892, 50); // Tankisinuwari, not the old 26.4378 seed
+  near(single("bus park"), 26.45042, 87.27536, 50);
+  near(single("nobel hospital"), 26.49, 87.27035, 50);
+  assert.equal(single("Birat medical college").candidates[0].source, "osm+curated");
+});
+
+test("places that exist only on OpenStreetMap resolve in mixed language", () => {
+  for (const [text, name] of [
+    ["golchha eye hospital", "RamLal Golchha Eye Hospital"],
+    ["golcha aankha aspatal", "RamLal Golchha Eye Hospital"],
+    ["टङ्कीचोक नजिक", "Tankichok"],
+    ["thulo mill chowk", "Thulo Mill Chowk"],
+    ["Kanchanjunga school pachhadi", "Kanchanjungha Higher Secondary School"],
+    ["lachhmi narayan mandil", "Laxmi-Narayan mandir"],
+    ["laxmi narayan mandir kanchanbari", "Sri Laxmi Narayan Mandir Kanchanbari"]
+  ]) {
+    const place = single(text);
+    assert.equal(place.name, name, text);
+    assert.equal(place.status, "matched", text);
+  }
+  const trip = placeAi.understand({ text: "morang cooperative hospital bata bus park" });
+  assert.equal(trip.pickup.name, "Morang Cooperative Hospital");
+  assert.equal(trip.destination.name, "Biratnagar Bus Park");
+});
+
+test("a named reference place picks the right one of two same-named temples", () => {
+  const r = single("Traffic Chowk najik ko Kali Mandir");
+  assert.equal(r.status, "matched");
+  assert.ok(KM(r, { lat: 26.4547, lng: 87.2748 }) < 1, "the Kali Mandir near Traffic Chowk, not the one 3 km south");
+});
+
+test("look-alike names do not crowd out the right place", () => {
+  const rani = single("Rani Mandir");
+  assert.ok(!rani.candidates.some(c => c.name === "Sani Mandir"), "Sani is not Rani");
+  assert.equal(single("kanchanbari ko masjid").name, "Jame Masjid Kanchanbari");
+});
+
+test("map-verified coordinates beat older hand values in the booking index", () => {
+  const rows = placeAi.placeIndexRows();
+  const seeded = { alias: "birat medical", place_name: "Birat Medical College", area: "Biratnagar", lat: 26.4378, lng: 87.2881, kind: "landmark" };
+  const index = places.createPlaceIndex(rows.filter(r => r.verified).concat([seeded], rows.filter(r => !r.verified)));
+  const hit = places.resolve("birat medical", index);
+  assert.equal(hit.place.name, "Birat Medical College");
+  assert.ok(KM(hit.place, { lat: 26.52338, lng: 87.27892 }) < 0.05);
+});

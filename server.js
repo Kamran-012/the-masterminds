@@ -1756,7 +1756,9 @@ async function handlePlaceUnderstand(req, res) {
 }
 
 // Biratnagar knowledge base (OpenStreetMap + hand-made aliases), built once per instance.
-// Database rows come first, so their coordinates win when a name exists in both.
+// Order decides which coordinate wins when a name exists twice: places verified on
+// OpenStreetMap first, then place_aliases rows, then hand estimates. (The seeded
+// "Birat Medical College" row is about 9.6 km from the mapped hospital.)
 let knowledgeRows = null;
 function placeKnowledgeRows() {
   if (!knowledgeRows) knowledgeRows = placeAi.placeIndexRows();
@@ -1772,7 +1774,8 @@ async function placeIndex() {
   } catch {
     // Migration 020 not applied yet: stay usable with the knowledge base alone.
   }
-  return places.createPlaceIndex(rows.concat(placeKnowledgeRows()));
+  const knowledge = placeKnowledgeRows();
+  return places.createPlaceIndex(knowledge.filter(row => row.verified).concat(rows, knowledge.filter(row => !row.verified)));
 }
 
 // 2. Pickup-point assistant: alias lookup, suggestions and geographic snapping.

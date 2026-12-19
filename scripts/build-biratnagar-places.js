@@ -6,6 +6,8 @@
  *
  *   node scripts/build-biratnagar-places.js                 # download from overpass-api.de
  *   node scripts/build-biratnagar-places.js --input raw.json [--boundaries b.json]
+ *   node scripts/build-biratnagar-places.js --input hot.json --source hot --osm-date 2026-12-03
+ *     (hot.json from scripts/import-hot-osm-export.py, when overpass-api.de is unreachable)
  *
  * Run it at build time only. The resolver (lib/place-ai.js) reads the JSON
  * file and never calls Overpass while answering a request.
@@ -44,6 +46,7 @@ const ROAD_HIGHWAYS = new Set(["motorway", "trunk", "primary", "secondary", "ter
 const SKIP_TYPES = new Set(["route", "route_master", "network", "public_transport", "site", "boundary", "restriction", "associatedStreet", "street", "waterway"]);
 
 const CHOWK_RE = /\b(chowk|chok|chauk|chouk|square)\b|चोक|चौक/i;
+const CHOWK_END_RE = /(chowk|chok|chauk|chouk|चोक|चौक)$/i;
 
 /* --------------------------------- tags --------------------------------- */
 
@@ -51,7 +54,11 @@ function categoryOf(tags, type) {
   const name = `${tags.name || ""} ${tags["name:en"] || ""} ${tags["name:ne"] || ""}`;
   const amenity = tags.amenity;
   if (tags.aeroway === "aerodrome" || amenity === "airport") return "airport";
-  if (CHOWK_RE.test(name) && (type === "node" || tags.junction || tags.place || tags.highway === "traffic_signals")) return "chowk";
+  // "X Chowk" names the junction; "Gurans, Puspalal Chowk Branch" or "Devkota Chok Water Tank" do not.
+  const business = ["bank", "atm", "fuel", "pharmacy", "restaurant", "cafe", "fast_food", "school", "college", "hospital", "clinic"].includes(amenity) ||
+    tags.shop || tags.office || tags.craft || tags.man_made || tags.healthcare;
+  const endsInChowk = [tags.name, tags["name:en"], tags["name:ne"]].some(n => n && CHOWK_END_RE.test(n.trim()));
+  if (endsInChowk && !business && type !== "way" || CHOWK_RE.test(name) && (tags.junction || tags.highway === "traffic_signals")) return "chowk";
   if (amenity === "place_of_worship" || tags.building === "temple" || tags.building === "mosque" || tags.building === "church") {
     const religion = tags.religion || "";
     if (religion === "muslim" || tags.building === "mosque") return "mosque";
@@ -325,9 +332,9 @@ function transform(placesJson, boundaryJson = null, options = {}) {
   for (const place of places) counts[place.cat] = (counts[place.cat] || 0) + 1;
   return {
     attribution: ATTRIBUTION,
-    source: "OpenStreetMap via the Overpass API (overpass-api.de)",
+    source: options.source || "OpenStreetMap via the Overpass API (overpass-api.de)",
     generatedAt: options.generatedAt || new Date().toISOString(),
-    osmTimestamp: placesJson?.osm3s?.timestamp_osm_base || null,
+    osmTimestamp: placesJson?.osm3s?.timestamp_osm_base || options.osmTimestamp || null,
     bbox: BBOX,
     city: city ? { id: city.id, name: city.name, ne: city.ne || null, adminLevel: city.level } : null,
     wards: wards.map(ward => ({ ward: ward.ward, id: ward.id, name: ward.name, lat: round5(ward.centroid.lat), lng: round5(ward.centroid.lng) }))
@@ -369,7 +376,10 @@ async function main(argv) {
   }
   const placesJson = input ? JSON.parse(fs.readFileSync(input, "utf8")) : await overpass(PLACES_QUERY);
   const boundaryJson = boundaries ? JSON.parse(fs.readFileSync(boundaries, "utf8")) : input ? null : await overpass(BOUNDARY_QUERY);
-  const data = transform(placesJson, boundaryJson);
+  const source = arg("--source") === "hot"
+    ? "OpenStreetMap via the Humanitarian OpenStreetMap Team Nepal export (production-raw-data-api, ISO3/NPL); rebuild from Overpass for every named feature"
+    : undefined;
+  const data = transform(placesJson, boundaryJson, { source, osmTimestamp: arg("--osm-date") });
   fs.mkdirSync(path.dirname(output), { recursive: true });
   fs.writeFileSync(output, serialize(data));
   console.log(`Wrote ${data.places.length} places and ${data.wards.length} wards to ${path.relative(process.cwd(), output)}`);
