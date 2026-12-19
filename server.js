@@ -1101,8 +1101,10 @@ route("GET", "/api/state", async ({ user }) => {
 route("POST", "/api/voice/bookings", async ({ req, body }) => {
   const expected = String(process.env.VOICE_BOOKING_WEBHOOK_SECRET || "");
   const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
-  if (!expected || !supplied || supplied.length !== expected.length ||
-      !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) {
+  const expectedBytes = Buffer.from(expected);
+  const suppliedBytes = Buffer.from(supplied);
+  if (!expected || !supplied || suppliedBytes.length !== expectedBytes.length ||
+      !crypto.timingSafeEqual(suppliedBytes, expectedBytes)) {
     throw new HttpError(401, "Voice booking service is not authorised.");
   }
   if (body.callerVerified !== true) throw new HttpError(403, "Caller phone verification is required.");
