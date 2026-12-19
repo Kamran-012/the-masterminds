@@ -1101,7 +1101,7 @@ route("GET", "/api/state", async ({ user }) => {
 
 route("POST", "/api/voice/turn", async ({ req, body }) => {
   const expected = String(process.env.VOICE_BOOKING_WEBHOOK_SECRET || "");
-  const supplied = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   const expectedBytes = Buffer.from(expected);
   const suppliedBytes = Buffer.from(supplied);
   if (!expected || !supplied || suppliedBytes.length !== expectedBytes.length ||
