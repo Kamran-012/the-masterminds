@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, fix/neon-migrations-and-seed-safety, feat/neon-auth-primary, feat/neon-realtime]
   pull_request:
-    branches: [feat/postgres-backend, feat/neon-auth-primary, feat/neon-realtime, main]
+    branches: [feat/postgres-backend, feat/neon-auth-primary, feat/neon-realtime, feature/nepali-voice-agent, main]
 
 jobs:
   test:
