@@ -62,6 +62,9 @@ Asterisk plays prompt files from its sounds directory. Record Nepali prompts as 
 - `booking_success`: “धन्यवाद। तपाईंको राइड अनुरोध प्राप्त भयो। चालक खोजिँदैछ।”
 - `booking_failed`: “पुष्टि हुन सकेन। कृपया फेरि कल गर्नुहोस्।”
 - `booking_cancelled`: “बुकिङ रद्द गरियो। धन्यवाद।”
+- `location_101` through `location_106`: recordings announcing the place names for the sample codes (add one for every configured code).
+- `vehicle_1`, `vehicle_2`, `vehicle_3`: “बाइक”, “अटो”, “कार”.
+- `payment_1`, `payment_2`: “नगद”, “डिजिटल भुक्तानी”.
 - `invalid_location`, `invalid_choice`, `otp_invalid`, `otp_unavailable`, `service_unavailable`: short Nepali error prompts.
 
 The prompt names above are required assets; they are not bundled recordings. Do not deploy the inbound route until the audio files have been installed and tested.
