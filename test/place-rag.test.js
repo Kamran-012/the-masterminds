@@ -207,3 +207,23 @@ test("Postgres retrieval, sync and learning", { skip: TEST_DB ? false : "set PLA
     await pool.end();
   }
 });
+
+test("a place in the code but not yet synced to Postgres still wins over the database's other hits", async () => {
+  // The database knows other chowks and "Bhattarai" places but not Bhatta Chowk (added to lib/biratnagar-landmarks.js).
+  const ix = ai.index();
+  const ids = ix.places.filter(p => /chowk|bhattarai/i.test(p.name) && !/bhatta chowk/i.test(p.name)).map(p => ai.publicId(p)).slice(0, 30);
+  const db = {
+    query: async sql => {
+      if (/to_regclass/.test(sql)) return { rows: [{ records: true, learned: false, vector: false }] };
+      if (/count\(\*\)/.test(sql)) return { rows: [{ n: 1200 }] };
+      if (/from place_records/.test(sql)) return { rows: ids.map(id => ({ id })) };
+      return { rows: [] };
+    }
+  };
+  rag.resetCapabilities();
+  const out = await rag.understand({ text: "Bhatta chowk bata Rani Mandir" }, { llm: false }, { db });
+  rag.resetCapabilities();
+  assert.equal(out.retrieval, "postgres");
+  assert.equal(out.pickup.name, "Bhatta Chowk");
+  assert.equal(out.pickup.status, "matched");
+});
