@@ -1221,9 +1221,15 @@ function hashVoipbinOtp(secret, callId, phone, code) {
 }
 
 function validPhoneBookingFields(body) {
+  let callerPhone;
+  try {
+    callerPhone = sms.normalizeNepalPhone(body.callerPhone);
+  } catch {
+    throw new HttpError(400, "A valid Nepali mobile number is required.");
+  }
   const fields = {
     callId: clean(body.callId, 160),
-    callerPhone: sms.normalizeNepalPhone(body.callerPhone),
+    callerPhone,
     callerName: clean(body.callerName, 80),
     pickup: clean(body.pickup, 200),
     destination: clean(body.destination, 200),
