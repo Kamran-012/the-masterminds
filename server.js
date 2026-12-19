@@ -43,6 +43,7 @@ const callStt = require("./lib/call-stt");
 const callLive = require("./lib/call-live");
 const phoneLine = require("./lib/phone-line");
 const bookingAlerts = require("./lib/booking-alerts");
+const rideExpiry = require("./lib/ride-expiry");
 const callRecording = require("./lib/call-recording");
 const geminiModels = require("./lib/gemini-models");
 
@@ -1058,6 +1059,14 @@ route("PATCH", "/api/profile", async ({ user, body }) => {
   return { user: { name: row.name, phone: row.phone, role: row.role, avatar: row.avatar || null } };
 });
 
+/** Cancel rides no driver accepted in time (lib/ride-expiry.js). Polls run it at most every 15 s; bookings force it. */
+function expireRides(force = false) {
+  return rideExpiry.expireStaleRides({
+    db, env: process.env, sendSms: message => sms.sendSms(message),
+    alertAdmin: (text, key) => bookingAlerts.alertAdmin({ text, key }, { env: process.env, sendSms: sms.sendSms })
+  }, { force });
+}
+
 // Booking has already committed. A failed offer must not look like a failed
 // booking to the rider. The next state poll can safely retry under the ride lock.
 async function tryDispatch(id, refill = false) {
@@ -1079,6 +1088,8 @@ route("GET", "/api/state", async ({ user }) => {
   const applications = isAdmin
     ? await loadApplications()
     : await loadApplications("where phone = $1", [user.phone]);
+
+  await expireRides();
 
   // Any active client poll can advance expired offers, so dispatch continues even
   // when the previously selected driver closes the app.
@@ -1236,6 +1247,8 @@ async function createPhoneBooking(body, { receipt = true } = {}) {
   const callerName = clean(body.callerName, 80);
   const previous = await db.query("select id, status, fare from rides where voice_call_id = $1", [callId]);
   if (previous.rowCount) return { ok: true, duplicate: true, rideId: previous.rows[0].id, status: previous.rows[0].status, fare: Number(previous.rows[0].fare) };
+  // A ride from this number that no driver took in time must not block this new one.
+  await expireRides(true);
   const pickupText = clean(body.pickup, 200);
   const destinationText = clean(body.destination, 200);
   // The caller's own words for the pickup, kept so the place AI can learn from the finished trip.
@@ -1666,6 +1679,7 @@ route("POST", "/api/rides", async ({ user, authUser, body }) => {
     throw new HttpError(409, "The fare has changed. Reload and review the new price before requesting.");
   }
 
+  await expireRides(true);
   const note = clean(body.pickupNote, 120);
   const chat = note ? [{ kind: "pickup_note", sender: "Pickup instructions", text: note, at: new Date().toISOString() }] : [];
   const ride = await db.withClient(async client => {
