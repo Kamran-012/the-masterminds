@@ -2,13 +2,16 @@
 /* GoRide call desk (public/call.html).
  * Practice: POST /api/calls/preview, books nothing. Live: POST /api/admin/calls/turn (admin sign-in), books on "yes".
  * Each caller turn: listen -> speech to text (Gemini via /api/calls/transcribe, else the browser's own recognition)
- * -> GoRide's reply -> spoken out loud -> listen again, until the call is booked, ended or handed to a person. */
+ * -> GoRide's reply -> spoken out loud -> listen again, until the call is booked, ended or handed to a person.
+ * Answer by itself (Live): the GoRide phone answers calls on its own, on speaker. The page waits, starts when it hears
+ * the call, asks the caller for their number (public/caller-number.js), runs the call, then waits for the next one. */
 (function () {
   const $ = id => document.getElementById(id);
   const ui = {
     lang: $("lang"), engine: $("engine"), phone: $("callerPhone"), phoneBox: $("phoneBox"), speak: $("speakOut"), start: $("startBtn"),
     talk: $("talkBtn"), end: $("endBtn"), status: $("status"), typed: $("typed"), sendTyped: $("sendTyped"),
-    form: $("typeForm"), log: $("log"), handoff: $("handoff"), handoffWhy: $("handoffWhy"), modeNote: $("modeNote")
+    form: $("typeForm"), log: $("log"), handoff: $("handoff"), handoffWhy: $("handoffWhy"), modeNote: $("modeNote"),
+    auto: $("autoAnswer"), autoBox: $("autoBox")
   };
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const BROWSER_LANG = { ne: "ne-NP", mai: "hi-IN", en: "en-IN" };
@@ -17,8 +20,11 @@
     pickup_unsure: "GoRide wasn't sure of the pickup.", destination_unsure: "GoRide wasn't sure of the destination.",
     unclear_confirmation: "The caller's yes or no wasn't clear.", silence: "The caller didn't answer.",
     active_ride: "This number already has a ride under way.", not_bookable: "That place can't be booked.",
-    no_quote: "This trip can't be priced.", too_long: "The call went on too long."
+    no_quote: "This trip can't be priced.", too_long: "The call went on too long.",
+    no_number: "GoRide couldn't get the caller's mobile number."
   };
+  let autoOn = false; // Answer by itself is running: wait, take a call, wait again
+  let waiting = null; // { stop } while the page waits for the next call
   let mode = "practice";
   let call = null; // { id, state, busy, ended }
   let gemini = true; // try Gemini speech to text first; fall back to the browser after a 503 or 429
@@ -45,6 +51,7 @@
     ui.lang.disabled = active;
     ui.engine.disabled = active;
     ui.phone.disabled = active;
+    ui.auto.disabled = active;
   }
 
   document.querySelectorAll(".cd-mode").forEach(btn => btn.addEventListener("click", () => {
@@ -52,10 +59,15 @@
     mode = btn.dataset.mode;
     document.querySelectorAll(".cd-mode").forEach(b => { b.classList.toggle("is-active", b === btn); b.setAttribute("aria-pressed", String(b === btn)); });
     ui.phoneBox.hidden = mode !== "live";
+    ui.autoBox.hidden = mode !== "live";
+    startLabel();
     ui.modeNote.textContent = mode === "live"
       ? "Live call desk: put the GoRide phone on speaker next to this computer. A ride is booked when the caller says yes. Needs an admin sign-in."
       : "Practice: talk to GoRide as a caller would. It answers out loud and books nothing.";
   }));
+
+  function startLabel() { ui.start.textContent = mode === "live" && ui.auto.checked ? "Start answering calls" : "Answer call"; }
+  ui.auto.addEventListener("change", startLabel);
 
   /* ---------------- speaking ---------------- */
   function voiceFor(lang) {
@@ -213,7 +225,113 @@
     call = null;
     controls(false);
     if (window.speechSynthesis) speechSynthesis.cancel();
+    if (autoOn && keepLog) {
+      // The phone hangs up when the caller does; wait a moment, then listen for the next call.
+      controls(true);
+      setStatus("Call finished. Waiting for the next call in a few seconds…");
+      setTimeout(() => { if (autoOn && !call) waitForCall(); }, 6000);
+      return;
+    }
     if (keepLog) setStatus("Call finished. Press Answer call for the next one.");
+  }
+
+  /* ---------------- Answer by itself ---------------- */
+  // Wait until the phone on speaker makes sound for about half a second (the caller's "hello" once the phone has
+  // answered by itself), then take the call. A quiet room keeps other voices from starting a call.
+  async function waitForCall() {
+    if (!autoOn || call) return;
+    controls(true);
+    ui.talk.disabled = true;
+    ui.phone.value = "";
+    setStatus("Waiting for a call… GoRide answers when it hears the caller.");
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch {
+      autoOn = false;
+      controls(false);
+      return setStatus("Allow the microphone so GoRide can hear the phone.");
+    }
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const buf = new Uint8Array(analyser.fftSize);
+    const heard = await new Promise(resolve => {
+      let loudSince = 0;
+      waiting = { stop: () => resolve(false) };
+      const tick = () => {
+        if (!waiting) return;
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (const x of buf) sum += (x - 128) * (x - 128);
+        const loud = Math.sqrt(sum / buf.length) > 8;
+        const now = Date.now();
+        if (loud) { loudSince = loudSince || now; if (now - loudSince > 500) return resolve(true); } else loudSince = 0;
+        requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    waiting = null;
+    stream.getTracks().forEach(t => t.stop());
+    ctx.close();
+    if (!heard || !autoOn) return;
+    await takeCall();
+  }
+
+  // Ask the caller for their mobile number and read it back, up to two tries. The ride and the driver's
+  // call need it, and nobody is at the phone to read it off the screen.
+  async function askNumber() {
+    const lang = ui.lang.value;
+    const en = lang === "en";
+    const ask = en ? "Hello, this is GoRide. First, please say your ten digit mobile number."
+      : "नमस्कार, GoRide। पहिले तपाईंको दस अङ्कको मोबाइल नम्बर भन्नुहोस्।";
+    let prompt = ask;
+    for (let attempt = 0; attempt < 2 && call && !call.ended; attempt += 1) {
+      line("goride", prompt);
+      await say(prompt, lang);
+      const heard = await listenOnce();
+      if (!call || call.ended) return null;
+      if (heard) line("caller", heard);
+      const number = window.CallerNumber.parse(heard);
+      if (!number) {
+        prompt = en ? "Sorry, I didn't get that. Please say your mobile number slowly, digit by digit."
+          : "माफ गर्नुहोस्, बुझिनँ। कृपया मोबाइल नम्बर एक एक अङ्क गरेर बिस्तारै भन्नुहोस्।";
+        continue;
+      }
+      const check = en ? "Your number is " + window.CallerNumber.spell(number, "en") + ". Is that right? Say yes or no."
+        : "तपाईंको नम्बर " + window.CallerNumber.spell(number, "ne") + "। हो कि होइन?";
+      line("goride", check);
+      await say(check, lang);
+      const answer = await listenOnce();
+      if (!call || call.ended) return null;
+      if (answer) line("caller", answer);
+      if (window.CallerNumber.yesNo(answer) === "yes") return number;
+      prompt = en ? "OK, please say your mobile number again." : "ठीक छ, कृपया मोबाइल नम्बर फेरि भन्नुहोस्।";
+    }
+    return null;
+  }
+
+  async function takeCall() {
+    ui.log.textContent = "";
+    ui.handoff.hidden = true;
+    call = { id: "desk-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8), state: null, busy: false, ended: false };
+    controls(true);
+    ui.talk.disabled = true;
+    const number = await askNumber().catch(error => { setStatus(error.message); return null; });
+    if (!call || call.ended) return;
+    if (!number) {
+      ui.handoff.hidden = false;
+      ui.handoffWhy.textContent = WHY.no_number;
+      const sorry = ui.lang.value === "en" ? "Sorry, I couldn't get your number. Please call again, or stay on the line for a person."
+        : "माफ गर्नुहोस्, नम्बर बुझिएन। कृपया फेरि फोन गर्नुहोस्, वा लाइनमा बस्नुहोस्, मान्छेले कुरा गर्नुहुन्छ।";
+      line("goride", sorry, "Hand over to a person");
+      await say(sorry, ui.lang.value);
+      return finish(true);
+    }
+    ui.phone.value = number;
+    ui.talk.disabled = false;
+    await runCall();
   }
 
 
@@ -280,6 +398,8 @@
         const { res: r, out } = await postJson("/api/admin/calls/live-book", { ...args, lastCallerWords: live.lastCallerWords, callId: c.id, callerPhone: ui.phone.value });
         if (!r.ok) return { ok: false, reason: r.status === 401 || r.status === 403 ? "not_signed_in" : (out.error || "error") };
         if (out.ok) line("goride", "Booked " + out.pickup + " to " + out.destination + ", NPR " + out.fare, "Booked " + out.rideId);
+        // With Answer by itself nobody ends the call by hand: end it after Gemini's goodbye.
+        if (out.ok && autoOn) live.endAfterTurn = true;
         return out;
       }
       if (fc.name === "hand_over") {
@@ -317,7 +437,7 @@
               if (gorideText.trim()) line("goride", gorideText.trim());
               gorideText = "";
               setStatus("Listening… the caller can talk any time.");
-              if (handOver !== null) setTimeout(() => finish(true), Math.max(0, (playAt - outCtx.currentTime) * 1000) + 300);
+              if (handOver !== null || live.endAfterTurn) setTimeout(() => finish(true), Math.max(0, (playAt - outCtx.currentTime) * 1000) + 300);
             }
           }
           if (msg.toolCall && msg.toolCall.functionCalls) {
@@ -369,6 +489,10 @@
   }
 
   ui.start.addEventListener("click", async () => {
+    if (mode === "live" && ui.auto.checked) {
+      autoOn = true;
+      return waitForCall();
+    }
     if (mode === "live" && !/^(\+?977)?\s*9\d{9}$/.test(ui.phone.value.replace(/[\s-]/g, ""))) {
       setStatus("Enter the caller's 10-digit number from the phone screen first.");
       return ui.phone.focus();
@@ -377,6 +501,11 @@
     ui.handoff.hidden = true;
     call = { id: "desk-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8), state: null, busy: false, ended: false };
     controls(true);
+    await runCall();
+  });
+
+  // The call itself, once someone (or Answer by itself) has picked up: Gemini Live, or GoRide's own questions.
+  async function runCall() {
     if (ui.engine.value === "live") {
       const started = await startLive(call).catch(error => { setStatus(error.message); return false; });
       if (started || !call) return;
@@ -385,8 +514,14 @@
       ui.engine.value = "steps";
     }
     await turn("");
+  }
+  ui.end.addEventListener("click", () => {
+    // End call also stops Answer by itself, so the page stops listening for calls.
+    autoOn = false;
+    if (waiting) waiting.stop();
+    if (call) finish(true);
+    else { controls(false); setStatus("Stopped answering calls. Press Start answering calls to begin again."); }
   });
-  ui.end.addEventListener("click", () => finish(true));
   ui.talk.addEventListener("click", () => { if (call && !call.busy && !call.live) autoListen(); });
   ui.form.addEventListener("submit", e => {
     e.preventDefault();

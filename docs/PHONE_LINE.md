@@ -21,12 +21,13 @@ rider dials ─► phone company answers ─► POST /api/voice/phone/twilio (or
 
 | Way | Who answers | Rider pays | Cost to GoRide | Ready |
 |---|---|---|---|---|
-| **Team Android phone on speaker + call desk page** (`docs/CALL_BOOKING.md`) | The AI, through the laptop beside the phone; a team member presses Answer | a normal local call | free | yes, tonight |
+| **Team Android phone on speaker + call desk page** (`docs/CALL_BOOKING.md`) | The AI, through the laptop beside the phone. With **Answer by itself** the phone auto-answers and nobody has to be there | a normal local call | free | yes, tonight |
 | **Twilio number + this webhook** | The AI, by itself | an international call to a US number (Twilio has no Nepal numbers) | Twilio trial credit, then per minute | needs a Twilio account |
 | **Nepal number from Telnyx + this webhook** | The AI, by itself | a normal local call | Telnyx number and per-minute fees; Nepal numbers may need business papers | needs a Telnyx account and a Nepal number |
 | **Ncell / NTC / AirFone SIP line into Asterisk** (`telephony/asterisk`) | keypad menu, or speech via `/api/voice/call-turn` | a normal local call | carrier contract | needs a carrier |
 
-For the hackathon demo use the first row: it works now on the team's own Ncell or NTC number. For a real
+Free trials don't help here: Twilio's and Telnyx's trial accounts take calls only from numbers verified in the
+account, and the trial number isn't Nepali. For the hackathon demo use the first row: it works now on the team's own Ncell or NTC number. For a real
 service the AI-answers-by-itself rows run on this code with no changes; pick the provider by its webhook URL.
 
 ## What the caller hears
