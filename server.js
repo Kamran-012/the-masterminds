@@ -20,6 +20,7 @@ const places = require("./lib/places");
 const placeAi = require("./lib/place-ai");
 const placeRag = require("./lib/place-rag");
 const smsBooking = require("./lib/sms-booking");
+const smsGate = require("./lib/sms-gate");
 const eta = require("./lib/eta");
 const matching = require("./lib/matching");
 const demand = require("./lib/demand");
@@ -1259,6 +1260,28 @@ async function cancelPhoneRide(phone) {
   });
 }
 
+/** Book, ask, cancel or help for one inbound SMS, and text the reply. Shared by /api/sms/inbound and /api/sms/gateway. */
+async function runSmsBooking({ from, text, messageId, sendReply = true, replyText = r => r }) {
+  const placeDb = await placeDatabase();
+  const out = await smsBooking.handleSms({ from, text, messageId }, {
+    understand: t => placeRag.understand({ text: t }, { limit: 5 }, { db: placeDb }),
+    book: b => createPhoneBooking({ ...b, callerVerified: true, payment: "Cash" }, { receipt: false }),
+    cancel: phone => cancelPhoneRide(phone)
+  });
+  const reply = replyText(out.reply, out.action);
+  let smsSent = false;
+  if (sendReply) {
+    try {
+      await sms.sendSms({ to: from, text: reply, idempotencyKey: "sms-reply:" + messageId });
+      smsSent = true;
+    } catch (error) {
+      console.warn("[sms-booking] reply not sent:", error.code || "SMS_ERROR");
+    }
+  }
+  if (out.action === "handoff") console.warn("[sms-booking] hand over to a person:", out.reason || "unknown");
+  return { ok: true, action: out.action, reason: out.reason || null, reply, rideId: out.rideId || null, smsSent };
+}
+
 /** POST /api/sms/inbound: the SMS gateway forwards a rider's text; GoRide books, asks or hands over, and replies by SMS. */
 route("POST", "/api/sms/inbound", async ({ req, body }) => {
   if (!hasVoiceToken(req)) throw new HttpError(401, "SMS gateway is not authorised.");
@@ -1266,24 +1289,84 @@ route("POST", "/api/sms/inbound", async ({ req, body }) => {
   const messageId = clean(body.messageId, 120);
   if (!messageId) throw new HttpError(400, "A unique message ID is required.");
   const text = clean(body.text, 300);
-  const placeDb = await placeDatabase();
-  const out = await smsBooking.handleSms({ from, text, messageId }, {
-    understand: t => placeRag.understand({ text: t }, { limit: 5 }, { db: placeDb }),
-    book: b => createPhoneBooking({ ...b, callerVerified: true, payment: "Cash" }, { receipt: false }),
-    cancel: phone => cancelPhoneRide(phone)
-  });
-  let smsSent = false;
-  if (body.sendReply !== false) {
-    try {
-      await sms.sendSms({ to: from, text: out.reply, idempotencyKey: "sms-reply:" + messageId });
-      smsSent = true;
-    } catch (error) {
-      console.warn("[sms-booking] reply not sent:", error.code || "SMS_ERROR");
-    }
-  }
-  if (out.action === "handoff") console.warn("[sms-booking] hand over to a person:", out.reason || "unknown");
-  return { ok: true, action: out.action, reason: out.reason || null, reply: out.reply, rideId: out.rideId || null, smsSent };
+  return runSmsBooking({ from, text, messageId, sendReply: body.sendReply !== false });
 });
+
+/** Does this phone have a phone or SMS ride still waiting for a driver (the only time "0" means cancel)? */
+async function hasSearchingPhoneRide(phone) {
+  const found = await db.query(
+    "select 1 from rides where passenger_phone = $1 and booking_source = 'phone' and status = 'searching' limit 1",
+    [phone]
+  );
+  return found.rowCount > 0;
+}
+
+/* POST /api/sms/gateway: an Android phone running SMS Gateway for Android forwards each text it receives
+ * (event sms:received, signed with X-Signature and X-Timestamp). The phone can be a personal phone, so only
+ * texts that start with the GoRide keyword (or "0" from a rider whose ride is waiting) are read; the rest are
+ * acknowledged and dropped, with nothing logged or stored about them. See lib/sms-gate.js. */
+function readRawBody(req, limit = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", chunk => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new HttpError(413, "Request body is too large."));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+async function handleSmsGateway(req, res) {
+  try {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
+    const key = String(process.env.SMSGATE_WEBHOOK_SIGNING_KEY || "");
+    if (key.length < 16) return sendJson(res, 503, { error: "The phone SMS gateway is not set up." });
+    const rawBody = await readRawBody(req);
+    if (!smsGate.verifySignature({ rawBody, signature: req.headers["x-signature"], timestamp: req.headers["x-timestamp"], key })) {
+      return sendJson(res, 401, { error: "SMS gateway signature is not valid." });
+    }
+    let event;
+    try {
+      event = JSON.parse(rawBody.toString("utf8"));
+    } catch {
+      return sendJson(res, 400, { error: "Invalid JSON body." });
+    }
+    // Answer 200 to everything we drop, so the phone doesn't keep retrying a personal text.
+    const msg = smsGate.readReceived(event);
+    if (!msg) return sendJson(res, 200, { ok: true, ignored: "event" });
+    const sim = Number(process.env.SMSGATE_SIM_NUMBER);
+    const simNumber = Number.isInteger(sim) && sim >= 1 && sim <= 3 ? sim : null;
+    // Personal texts are dropped here, before the database is touched.
+    const decision = await smsGate.decide(msg, { simNumber, hasActiveRide: async phone => { await ensureDb(); return hasSearchingPhoneRide(phone); } });
+    if (!decision.handle) return sendJson(res, 200, { ok: true, ignored: decision.reason });
+    try {
+      await ensureDb();
+    } catch {
+      // Not 2xx, so the phone retries this GoRide text later instead of losing it.
+      return sendJson(res, 503, { error: "Service temporarily unavailable." });
+    }
+    // Ten GoRide texts per number per ten minutes keeps a loop or a prank from spending the SIM's balance.
+    if (await overLimit(db, "smsgate:" + decision.from, 10, 600)) return sendJson(res, 200, { ok: true, ignored: "rate_limited" });
+    const out = await runSmsBooking({
+      from: decision.from,
+      text: clean(decision.text, 300),
+      messageId: "smsgate:" + msg.messageId,
+      replyText: (reply, action) => smsGate.withKeywordHint(action, reply)
+    });
+    return sendJson(res, 200, out);
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error("sms gateway failed:", err.code || err.message);
+    return sendJson(res, status, { error: status === 500 ? "Something went wrong on the server." : err.message });
+  }
+}
 
 
 function verifyVoipbinWebhookSecret(body) {
@@ -2930,6 +3013,7 @@ const requestHandler = async (req, res) => {
   if (pathname === "/api/places/understand") return handlePlaceUnderstand(req, res);
   if (pathname === "/api/places/learn") return handlePlaceLearn(req, res);
   if (pathname === "/api/sms/preview") return handleSmsPreview(req, res);
+  if (pathname === "/api/sms/gateway") return handleSmsGateway(req, res);
   if (pathname === "/api/calls/preview") return handleCallPreview(req, res);
   if (pathname === "/api/calls/transcribe") return handleCallTranscribe(req, res);
   if (pathname === "/api/calls/live/token") return handleLiveToken(req, res);
@@ -2985,7 +3069,7 @@ const requestHandler = async (req, res) => {
     }
     const publicRoutes = ["/api/health", "/api/trip-status", "/api/auth/session", "/api/auth/profile", "/api/auth/link/request", "/api/auth/link/verify",
       "/api/auth/link/email/request", "/api/auth/link/email/verify", "/api/auth/link/admin", "/api/auth/lookup",
-      "/api/admin/login", "/api/admin/logout", "/api/admin/session", "/api/voice/bookings", ...PHONE_PROVIDER_ROUTES];
+      "/api/admin/login", "/api/admin/logout", "/api/admin/session", "/api/voice/bookings", "/api/sms/inbound", ...PHONE_PROVIDER_ROUTES];
     if (!user && !publicRoutes.includes(pathname)) {
       return sendJson(res, 401, { error: "Please sign in with your GoRide account." });
     }
