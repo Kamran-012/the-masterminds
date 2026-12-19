@@ -49,8 +49,57 @@ needs no token, and is rate limited like `/api/places/understand`. The **SMS** t
 
 ## What's still needed for real texts
 
-1. An inbound SMS number in Nepal whose gateway can call a webhook (for example a Sparrow SMS or Kusha SMS short code).
+1. An inbound SMS number in Nepal whose gateway can call a webhook (for example a Sparrow SMS short code), or the
+   phone gateway below.
 2. `VOICE_BOOKING_WEBHOOK_SECRET` (32+ characters), `SMS_PROVIDER=kusha` and `KUSHA_SMS_API_TOKEN` in Vercel.
+
+## Phone gateway (an Android phone as the SMS number)
+
+For a demo, or until a shortcode is approved, an Android phone (5.0 or newer) with an NTC or Ncell SIM can be
+GoRide's SMS number. It runs **SMS Gateway for Android** (sms-gate.app, free, open source) in **Cloud** mode.
+Riders and drivers text the phone's number; the phone forwards each text to GoRide, and GoRide's replies go
+out from the same SIM at that SIM's normal SMS cost.
+
+Riders start the text with **GR**: `GR Traffic Chowk bata Koshi Hospital bike`. A lone `0` cancels while a
+phone or SMS ride is still waiting for a driver. Replies that ask the rider to send again remind them of `GR`.
+
+**Personal phone.** The phone forwards *every* text it receives, bank codes and personal messages included.
+GoRide reads a text only when it starts with `GR`/`GoRide`, or is a lone `0` from a number with a waiting ride.
+Everything else gets a 200 and is dropped: its body and sender are not logged, stored or answered. Texts from
+names such as banks are dropped without touching the database. A spare SIM is still better: put it in the second
+slot and set `SMSGATE_SIM_NUMBER`, and texts to the other SIM are dropped too.
+
+### Environment variables (set in Vercel, never in the repo)
+
+| Name | Value |
+| --- | --- |
+| `SMS_PROVIDER` | `smsgate` (sends every GoRide SMS, OTPs included, from the phone) |
+| `SMSGATE_USERNAME` | Username on the app's Home tab (Cloud server section) |
+| `SMSGATE_PASSWORD` | Password on the app's Home tab |
+| `SMSGATE_WEBHOOK_SIGNING_KEY` | Settings > Webhooks > Signing Key in the app (16+ characters) |
+| `SMSGATE_SIM_NUMBER` | Optional: `1` or `2`, the SIM slot GoRide uses for sending and reading |
+
+Kusha keeps working as before: `SMS_PROVIDER=kusha` with `KUSHA_SMS_API_TOKEN`. `/api/sms/inbound` is unchanged.
+
+### Setting up the phone
+
+1. Install SMS Gateway for Android from sms-gate.app and allow it to send and read SMS.
+2. Turn on **Cloud server**, then **Online**. The Home tab shows the username and password.
+3. In Settings > Webhooks, copy the **Signing Key**. Put the three values in Vercel and redeploy.
+4. Register the webhook once from a computer (Basic auth with the app's username and password):
+
+   ```bash
+   curl -X POST -u "$SMSGATE_USERNAME:$SMSGATE_PASSWORD" -H "Content-Type: application/json" \
+     -d '{ "url": "https://the-masterminds.vercel.app/api/sms/gateway", "event": "sms:received" }' \
+     https://api.sms-gate.app/3rdparty/v1/webhooks
+   ```
+
+5. Keep the phone on the charger and online, and turn off battery saving for the app.
+6. From another phone, text `GR help` to the gateway phone. The reply should arrive within a few seconds.
+
+`POST /api/sms/gateway` checks `X-Signature` (HMAC-SHA256 of the raw body plus `X-Timestamp`, within 5 minutes).
+GoRide texts are limited to 10 per number per 10 minutes. While the database is down the route answers 503,
+so the phone retries the text later.
 
 ## Driver SMS mode (optional)
 
