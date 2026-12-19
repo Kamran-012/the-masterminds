@@ -64,3 +64,11 @@ test("the server answers /download and serves the APK locally", async t => {
   assert.equal(apk.headers.get("content-type"), "application/vnd.android.package-archive");
   assert.equal(Number((await apk.arrayBuffer()).byteLength), fs.statSync(path.join(pub, "downloads", "goride.apk")).size);
 });
+
+test("the home page links to the app page from the menu, the nav and Ways to book", () => {
+  const home = fs.readFileSync(path.join(pub, "index.html"), "utf8");
+  const links = [...home.matchAll(/href="\/download"/g)];
+  assert.equal(links.length, 3);
+  assert.match(home, /class="gr-way gr-way-app" href="\/download"/);
+  assert.match(home, /id="settingsMenu"[\s\S]*href="\/download"[\s\S]*<\/div>/);
+});
