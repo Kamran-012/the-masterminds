@@ -58,6 +58,10 @@ reads it back digit by digit, and carries on as above. After the call it waits f
 If GoRide can't get the number twice, it says so and the yellow banner shows. Background talk can start a call by
 mistake, so keep the phone and laptop in a quiet corner.
 
+**Recorded calls (no laptop on the call, still free).** The phone answers and records the call by itself, and
+uploads the recording when the call ends; Gemini reads the trip, GoRide books it or SMSes the rider that the call
+wasn't clear. See `docs/CALL_RECORDING.md`.
+
 Trial accounts don't replace this for free: Twilio's and Telnyx's free trials only take calls from numbers you have
 verified yourself, and their numbers aren't Nepali, so judges couldn't call them from their own phones.
 

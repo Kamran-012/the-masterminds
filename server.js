@@ -42,6 +42,7 @@ const callStt = require("./lib/call-stt");
 const callLive = require("./lib/call-live");
 const phoneLine = require("./lib/phone-line");
 const bookingAlerts = require("./lib/booking-alerts");
+const callRecording = require("./lib/call-recording");
 const geminiModels = require("./lib/gemini-models");
 
 const PORT = Number(process.env.APP_PORT || process.env.PORT || 3000);
@@ -2262,6 +2263,61 @@ async function handlePhoneLine(req, res, provider) {
   }
 }
 
+/** POST /api/voice/recordings: one recorded call from the team phone. Bearer VOICE_RECORDING_UPLOAD_SECRET.
+ * Gemini turns it into text, the place AI finds the trip; booked when sure, otherwise the rider gets an SMS.
+ * The audio is never stored. 200 tells the phone to delete its copy; 429 and 503 tell it to try again later. */
+async function handleCallRecording(req, res) {
+  try {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
+    const expected = String(process.env.VOICE_RECORDING_UPLOAD_SECRET || "");
+    const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+    if (expected.length < 32 || supplied.length !== expected.length ||
+        !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) {
+      return sendJson(res, 401, { error: "Recording upload is not authorised." });
+    }
+    const raw = await readRawBuffer(req, callRecording.MAX_UPLOAD_BYTES + 64 * 1024);
+    let upload;
+    try {
+      upload = callRecording.readUpload({ contentType: req.headers["content-type"], body: raw, query: new URL(req.url, "http://localhost").searchParams });
+    } catch (error) {
+      return sendJson(res, error.status || 400, { error: error.message });
+    }
+    const out = await callRecording.handleRecording(upload, {
+      normalizePhone: sms.normalizeNepalPhone,
+      transcribe: clip => callStt.transcribe(clip),
+      firstTurn: async (transcript, lang) => callAgent.handleCallTurn({ transcript, state: null, lang }, callDeps(await placeDatabase())),
+      book: (agreed, caller) => bookCall(agreed, caller),
+      sendSms: message => sms.sendSms(message),
+      alertAdmin: text => bookingAlerts.alertAdmin({ text, key: "rec:" + upload.id,
+        maskedText: text.replace(/\b9\d{9}\b/g, phone => bookingAlerts.maskPhone(phone)) }, { env: process.env, sendSms: sms.sendSms }),
+      log: (event, detail) => console.warn("[call-recording]", event, JSON.stringify(detail))
+    });
+    return sendJson(res, out.status, out.body);
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error("call recording failed:", err.message);
+    return sendJson(res, status, { error: status === 500 ? "Something went wrong on the server." : err.message });
+  }
+}
+
+function readRawBuffer(req, max) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", chunk => {
+      size += chunk.length;
+      if (size > max) {
+        reject(new HttpError(413, "The recording is too large."));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
 function readRawBody(req, max) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -2976,6 +3032,8 @@ async function ensureDb() {
 const PHONE_PROVIDER_ROUTES = ["/api/voice/turn", "/api/voice/call-turn", "/api/voice/voipbin/otp/start", "/api/voice/voipbin/otp/booking"];
 // A phone company's TwiML webhooks for a real GoRide number where the AI answers (lib/phone-line.js).
 const PHONE_LINE_PATH = /^\/api\/voice\/phone\/(twilio|telnyx)$/;
+// The team phone uploads recorded calls here (lib/call-recording.js), with its own bearer secret.
+const RECORDING_PATH = "/api/voice/recordings";
 
 const requestHandler = async (req, res) => {
   // Inject security headers on every response (JSON, static, errors).
@@ -2996,7 +3054,7 @@ const requestHandler = async (req, res) => {
   if (pathname === "/api/calls/transcribe") return handleCallTranscribe(req, res);
   if (pathname === "/api/calls/live/token") return handleLiveToken(req, res);
   if (pathname === "/api/calls/live/quote") return handleLiveQuote(req, res);
-  if (!["/api/voice/bookings", "/api/sms/inbound", ...PHONE_PROVIDER_ROUTES].includes(pathname) && !PHONE_LINE_PATH.test(pathname) &&
+  if (!["/api/voice/bookings", "/api/sms/inbound", ...PHONE_PROVIDER_ROUTES].includes(pathname) && !PHONE_LINE_PATH.test(pathname) && pathname !== RECORDING_PATH &&
       !["GET", "HEAD", "OPTIONS"].includes(req.method) && !isTrustedWrite(req)) {
     return sendJson(res, 403, { error: "Cross-site request rejected." });
   }
@@ -3015,6 +3073,7 @@ const requestHandler = async (req, res) => {
   }
 
   if (PHONE_LINE_PATH.test(pathname)) return handlePhoneLine(req, res, PHONE_LINE_PATH.exec(pathname)[1]);
+  if (pathname === RECORDING_PATH) return handleCallRecording(req, res);
 
   // Neon Auth (email/password) is proxied as-is; see lib/neon-auth.js.
   try {
