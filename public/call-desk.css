@@ -1,38 +1,39 @@
-/* GoRide call desk (public/call.html). Uses the tokens in ui.css. */
+/* GoRide call desk (public/call.html). Uses the tokens in ui.css; the header, mode switch
+   and two-language labels come from feature-shell.css, like the rest of the app. */
 html, body.cd { margin: 0; min-height: 100%; }
 body.cd { font-family: var(--gr-font); color: var(--gr-ink); background: var(--gr-bg); -webkit-font-smoothing: antialiased; }
 .cd [hidden] { display: none !important; }
 .cd .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.cd-top { display: flex; align-items: center; gap: 12px; padding: 10px 18px; background: var(--gr-ink); color: #fff; flex-wrap: wrap; }
-.cd-top img { display: block; }
-.cd-tag { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; background: var(--gr-accent); }
-.cd-modes { margin-left: auto; display: flex; gap: 4px; background: rgba(255,255,255,.08); padding: 3px; border-radius: 999px; }
-.cd-mode { font: 600 14px var(--gr-font); color: rgba(255,255,255,.8); background: none; border: 0; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
-.cd-mode.is-active { background: #fff; color: var(--gr-ink); }
 .cd-main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; max-width: 1100px; margin: 0 auto; padding: 20px; }
 @media (max-width: 860px) { .cd-main { grid-template-columns: 1fr; } }
-.cd-panel, .cd-side { background: var(--gr-surface); border: 1px solid var(--gr-line); border-radius: 16px; padding: 20px; }
-.cd-title { font-size: 26px; margin: 0 0 6px; }
+.cd-panel, .cd-side { background: var(--gr-surface); border: 1px solid var(--gr-line); border-radius: var(--gr-radius-lg); padding: var(--gr-space-5); }
+.cd-side { align-self: start; }
+.cd-title { font-size: var(--gr-text-2xl); font-weight: 800; letter-spacing: -.02em; line-height: 1.15; margin: 0 0 6px; }
+.cd-ne { margin: 0 0 6px; color: var(--gr-ink-2); font-size: var(--gr-text-md); font-weight: 500; }
 .cd-lede { color: var(--gr-ink-2); margin: 0 0 16px; }
 .cd-setup { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: end; margin-bottom: 16px; }
 .cd-setup label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--gr-ink-2); }
-.cd-setup select, .cd-setup input:not([type=checkbox]) { font: 500 15px var(--gr-font); padding: 8px 10px; border: 1px solid var(--gr-line-strong); border-radius: 10px; min-width: 180px; }
+.cd-setup select, .cd-setup input:not([type=checkbox]) { font: 500 var(--gr-text-base) "Mukta", var(--gr-font); min-height: var(--gr-tap); box-sizing: border-box; padding: 0 var(--gr-space-3); border: 1px solid var(--gr-line-strong); border-radius: var(--gr-radius); background: var(--gr-surface); color: var(--gr-ink); min-width: 180px; }
 .cd-setup .cd-check { display: flex; align-items: center; gap: 6px; }
 .cd-controls { display: flex; gap: 10px; flex-wrap: wrap; }
-.cd-controls button, .cd-type button { font: 700 15px var(--gr-font); border-radius: 999px; padding: 11px 20px; border: 0; cursor: pointer; }
-.cd-start { background: var(--gr-success); color: #fff; }
-.cd-talk { background: var(--gr-surface-3); color: var(--gr-ink); }
-.cd-talk[aria-pressed="true"] { background: var(--gr-accent-soft); color: var(--gr-accent); }
-.cd-end { background: var(--gr-danger); color: #fff; }
-.cd button:disabled { opacity: .45; cursor: default; }
+.cd-controls button, .cd-type button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--gr-tap); font: 600 var(--gr-text-base)/1.2 var(--gr-font); border-radius: var(--gr-radius); padding: 0 var(--gr-space-5); border: 1px solid transparent; cursor: pointer; transition: background-color var(--gr-ease); }
+.cd-controls .cd-start { background: var(--gr-accent); color: var(--gr-on-accent); }
+.cd-controls .cd-start:hover:not(:disabled) { background: var(--gr-accent-hover); }
+.cd-controls .cd-talk { background: var(--gr-surface); color: var(--gr-ink); border-color: var(--gr-line-strong); }
+.cd-controls .cd-talk:hover:not(:disabled) { background: var(--gr-surface-2); }
+.cd-controls .cd-talk[aria-pressed="true"] { background: var(--gr-accent-soft); color: var(--gr-accent); }
+.cd-controls .cd-end { background: var(--gr-surface); color: var(--gr-danger); border-color: var(--gr-danger); }
+.cd-controls .cd-end:hover:not(:disabled) { background: var(--gr-danger-soft); }
+.cd button:disabled { opacity: .55; cursor: not-allowed; }
 .cd button:focus-visible, .cd input:focus-visible, .cd select:focus-visible { outline: 3px solid var(--gr-focus); outline-offset: 2px; }
 .cd-status { min-height: 1.4em; color: var(--gr-ink-2); font-weight: 600; }
 .cd-type { display: flex; gap: 8px; margin: 8px 0 14px; }
-.cd-type input { flex: 1; font: 500 15px "Mukta", var(--gr-font); padding: 10px 12px; border: 1px solid var(--gr-line-strong); border-radius: 10px; }
-.cd-type button { background: var(--gr-ink); color: #fff; }
-.cd-handoff { background: var(--gr-warning-soft); color: var(--gr-warning); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+.cd-type input { flex: 1; min-width: 0; min-height: var(--gr-tap); box-sizing: border-box; font: 500 var(--gr-text-md) "Mukta", var(--gr-font); padding: 0 var(--gr-space-3); border: 1px solid var(--gr-line-strong); border-radius: var(--gr-radius); }
+.cd-type button { background: var(--gr-surface); color: var(--gr-ink); border-color: var(--gr-line-strong); }
+.cd-type button:hover:not(:disabled) { background: var(--gr-surface-2); }
+.cd-handoff { background: var(--gr-warning-soft); color: var(--gr-warning); border-radius: var(--gr-radius); padding: 12px 14px; margin-bottom: 12px; }
 .cd-log { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-.cd-line { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; font-family: "Mukta", var(--gr-font); font-size: 16px; }
+.cd-line { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--gr-radius); font-family: "Mukta", var(--gr-font); font-size: 16px; }
 .cd-line b { font: 700 12px var(--gr-font); text-transform: uppercase; letter-spacing: .06em; color: var(--gr-muted); }
 .cd-line em { font: 600 13px var(--gr-font); color: var(--gr-success); font-style: normal; }
 .cd-caller { background: var(--gr-surface-2); margin-right: 15%; }
@@ -40,3 +41,15 @@ body.cd { font-family: var(--gr-font); color: var(--gr-ink); background: var(--g
 .cd-side h2 { font-size: 17px; margin: 0 0 8px; }
 .cd-side ol { padding-left: 18px; margin: 0; display: grid; gap: 8px; color: var(--gr-ink-2); font-size: 14px; }
 .cd-small { color: var(--gr-muted); font-size: 13px; }
+@media (max-width: 640px) {
+  /* Phones: full-width setup fields and big call buttons that are easy to hit with a thumb. */
+  .cd-main { padding: var(--gr-space-3); gap: var(--gr-space-3); }
+  .cd-panel, .cd-side { padding: var(--gr-space-4); }
+  .cd-title { font-size: var(--gr-text-xl); }
+  .cd-setup label:not(.cd-check) { flex: 1 1 100%; }
+  .cd-setup select, .cd-setup input:not([type=checkbox]) { width: 100%; min-width: 0; }
+  .cd-controls button { flex: 1 1 calc(50% - 10px); min-height: 52px; }
+  .cd-controls .cd-start { flex-basis: 100%; }
+  .cd-caller { margin-right: 6%; }
+  .cd-goride { margin-left: 6%; }
+}
