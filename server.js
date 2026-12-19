@@ -2357,6 +2357,7 @@ async function handleCallRecording(req, res) {
     const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     if (expected.length < 32 || supplied.length !== expected.length ||
         !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) {
+      console.warn("[call-recording] refused: wrong or missing upload secret");
       return sendJson(res, 401, { error: "Recording upload is not authorised." });
     }
     const raw = await readRawBuffer(req, callRecording.MAX_UPLOAD_BYTES + 64 * 1024);
@@ -2364,11 +2365,13 @@ async function handleCallRecording(req, res) {
     try {
       upload = callRecording.readUpload({ contentType: req.headers["content-type"], body: raw, query: new URL(req.url, "http://localhost").searchParams });
     } catch (error) {
+      console.warn("[call-recording] refused:", error.code || "BAD_UPLOAD", req.headers["content-type"] || "no content type", raw.length + " bytes");
       return sendJson(res, error.status || 400, { error: error.message });
     }
     const out = await callRecording.handleRecording(upload, {
       normalizePhone: sms.normalizeNepalPhone,
-      transcribe: clip => callStt.transcribe(clip),
+      // A whole recorded call is longer than one call-desk turn, so give Gemini more time.
+      transcribe: clip => callStt.transcribe({ ...clip, timeoutMs: 45000, maxChars: 600 }),
       firstTurn: async (transcript, lang) => callAgent.handleCallTurn({ transcript, state: null, lang }, callDeps(await placeDatabase())),
       book: (agreed, caller) => bookCall(agreed, caller),
       sendSms: message => sms.sendSms(message),
