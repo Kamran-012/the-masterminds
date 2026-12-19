@@ -173,7 +173,13 @@ async function server(t, heard) {
     const res = await fetch(base + "/api/voice/recordings", { method: "POST", headers: { "Content-Type": mp.contentType, Authorization: "Bearer " + secret }, body: mp.body });
     return { status: res.status, body: await res.json() };
   };
-  return { upload, sent };
+  // What a phone app without a headers field sends: the raw file, with everything in the URL.
+  const uploadByKey = async key => {
+    const res = await fetch(base + "/api/voice/recordings?phone=%2B9779812345678&id=raw-01&key=" + encodeURIComponent(key),
+      { method: "POST", headers: { "Content-Type": "audio/mpeg" }, body: wav() });
+    return { status: res.status, body: await res.json() };
+  };
+  return { upload, uploadByKey, sent };
 }
 
 test("POST /api/voice/recordings books a clear call and the admin, driver and rider get SMS", async t => {
@@ -191,4 +197,14 @@ test("POST /api/voice/recordings SMSes the rider when unclear, and needs the upl
   assert.equal(res.body.action, "unclear");
   assert.equal(sent.find(m => m.to === "9812345678").idempotencyKey, "rec-unclear:Call_9812345678_01.mp3");
   assert.match(sent.find(m => m.to === "9801111111").text, /could not be booked/);
+});
+
+test("POST /api/voice/recordings also takes the secret as ?key= with a raw file body (no headers needed)", async t => {
+  const { uploadByKey, sent } = await server(t, "रानी मन्दिर पछाडिबाट ट्राफिक चोक");
+  assert.equal((await uploadByKey("x".repeat(40))).status, 401);
+  assert.equal((await uploadByKey("")).status, 401);
+  const res = await uploadByKey("r".repeat(40));
+  assert.equal(res.status, 200);
+  assert.equal(res.body.action, "booked");
+  assert.ok(sent.some(m => m.to === "9812345678"));
 });

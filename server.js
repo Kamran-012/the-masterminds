@@ -2346,14 +2346,16 @@ async function handlePhoneLine(req, res, provider) {
   }
 }
 
-/** POST /api/voice/recordings: one recorded call from the team phone. Bearer VOICE_RECORDING_UPLOAD_SECRET.
+/** POST /api/voice/recordings: one recorded call from the team phone. Bearer VOICE_RECORDING_UPLOAD_SECRET, or ?key=.
  * Gemini turns it into text, the place AI finds the trip; booked when sure, otherwise the rider gets an SMS.
  * The audio is never stored. 200 tells the phone to delete its copy; 429 and 503 tell it to try again later. */
 async function handleCallRecording(req, res) {
   try {
     if (req.method !== "POST") return sendJson(res, 405, { error: "Use POST." });
     const expected = String(process.env.VOICE_RECORDING_UPLOAD_SECRET || "");
-    const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+    // Bearer header, or ?key= for phone apps that can't set headers. The URL stays between the phone and GoRide.
+    const bearer = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+    const supplied = bearer || String(new URL(req.url, "http://localhost").searchParams.get("key") || "");
     if (expected.length < 32 || supplied.length !== expected.length ||
         !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) {
       return sendJson(res, 401, { error: "Recording upload is not authorised." });

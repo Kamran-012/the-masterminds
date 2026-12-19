@@ -72,7 +72,7 @@ Keep the secret only in Automate and on Vercel. If the phone is lost, change `VO
 
 ## The upload
 
-`POST /api/voice/recordings` with `Authorization: Bearer <VOICE_RECORDING_UPLOAD_SECRET>`, as multipart (`audio` file,
+`POST /api/voice/recordings` with `Authorization: Bearer <VOICE_RECORDING_UPLOAD_SECRET>` (or `?key=<secret>` in the URL, for phone apps that can't set headers), as multipart (`audio` file,
 `phone`, `id`), as the raw audio with `?phone=…&id=…`, or as JSON `{ audio: base64, mimeType, phone, id }`.
 mp3, m4a/mp4, aac, ogg, wav, flac and webm are accepted, up to 1 MB (about 4 minutes at 32 kbps).
 
