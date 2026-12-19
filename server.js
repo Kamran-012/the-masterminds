@@ -2371,7 +2371,7 @@ async function handleCallRecording(req, res) {
     const out = await callRecording.handleRecording(upload, {
       normalizePhone: sms.normalizeNepalPhone,
       // A whole recorded call is longer than one call-desk turn, so give Gemini more time.
-      transcribe: clip => callStt.transcribe({ ...clip, timeoutMs: 45000, maxChars: 600 }),
+      transcribe: clip => callStt.transcribe({ ...clip, timeoutMs: 45000, maxChars: 600, model: geminiModels.recordingModel() }),
       firstTurn: async (transcript, lang) => callAgent.handleCallTurn({ transcript, state: null, lang }, callDeps(await placeDatabase())),
       book: (agreed, caller) => bookCall(agreed, caller),
       sendSms: message => sms.sendSms(message),
