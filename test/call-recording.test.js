@@ -162,9 +162,10 @@ async function server(t, heard) {
   t.mock.method(db, "query", async sql => /auth_rate_limits/.test(sql) ? { rowCount: 1, rows: [{ attempts: 1 }] } : { rowCount: 0, rows: [] });
   t.mock.method(db, "withClient", async fn => fn(fakeClient));
   t.mock.method(sms, "sendSms", async m => { sent.push(m); return { ok: true }; });
-  t.mock.method(stt, "transcribe", async ({ mimeType, timeoutMs }) => {
+  t.mock.method(stt, "transcribe", async function ({ mimeType, timeoutMs }) {
     assert.equal(mimeType, "audio/mpeg");
     assert.equal(timeoutMs, 45000, "a whole call gets more time than one call-desk turn");
+    assert.equal(arguments[0].model, "gemini-3.5-flash-lite", "a whole call uses the fast model");
     return { transcript: heard };
   });
   const srv = http.createServer(require("../server"));
@@ -222,4 +223,17 @@ test("a Gemini failure on a recording is logged with its reason, and the phone i
   assert.equal(out.body.retry, true);
   assert.equal(logs[0].event, "stt_failed");
   assert.equal(logs[0].code, "STT_UNAVAILABLE");
+});
+
+test("a recorded call uses its own model, which can be changed with GEMINI_RECORDING_MODEL", async () => {
+  const models = require("../lib/gemini-models");
+  assert.equal(models.recordingModel({}), "gemini-3.5-flash-lite");
+  assert.equal(models.recordingModel({ GEMINI_RECORDING_MODEL: "gemini-3.6-flash" }), "gemini-3.6-flash");
+  const stt = require("../lib/call-stt");
+  let asked = "";
+  const fetchImpl = async url => { asked = url; return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: "{\"transcript\":\"x\"}" }] } }] }) }; };
+  await stt.transcribe({ audio: wav().toString("base64"), mimeType: "audio/wav", env: { GEMINI_API_KEY: "k" }, fetchImpl, model: "gemini-3.5-flash-lite" });
+  assert.match(asked, /models\/gemini-3\.5-flash-lite:generateContent/);
+  await stt.transcribe({ audio: wav().toString("base64"), mimeType: "audio/wav", env: { GEMINI_API_KEY: "k" }, fetchImpl });
+  assert.match(asked, /models\/gemini-3\.6-flash:generateContent/, "the call desk keeps its model");
 });
