@@ -375,10 +375,12 @@
         showMessage(type === "forget-password"
           ? "If this email has an account, check your inbox for a reset code."
           : "A verification code was sent to your email.", "ok");
-      } catch {
+      } catch (error) {
         $("emailResend").disabled = false;
         $("emailResend").textContent = "Resend code";
-        showMessage("We couldn't send the code. Use Resend code to try again.", "error");
+        showMessage(error && error.code === "EMAIL_DOMAIN_INVALID"
+          ? error.message + " Use Back to sign in / change email to fix it."
+          : "We couldn't send the code. Use Resend code to try again.", "error");
       } finally {
         $("emailVerifySubmit").disabled = false;
         $("emailVerifyBack").disabled = false;
@@ -642,7 +644,7 @@
   <script src="/map-style-fix.js"></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
   <script>
-  (function(){var el=document.getElementById('map-bg');if(!el||!window.maplibregl)return;var map=new maplibregl.Map({container:el,style:{version:8,sources:{},layers:[]},center:[87.27178,26.452474],zoom:14,pitch:0,bearing:0,interactive:false,attributionControl:false});map.addControl(new maplibregl.AttributionControl({compact:false}),'bottom-right');var url='https://tiles.openfreemap.org/styles/positron';fetch(url).then(function(r){return r.json();}).then(function(style){map.setStyle(window.goRideFixStyle?window.goRideFixStyle(style):style);}).catch(function(){map.setStyle(url);});})();
+  (function(){var el=document.getElementById('map-bg');if(!el||!window.maplibregl)return;var map=new maplibregl.Map({container:el,style:{version:8,sources:{},layers:[]},center:[87.27178,26.452474],zoom:14,pitch:0,bearing:0,interactive:false,attributionControl:false});if(window.goRideQuietMissingImages)window.goRideQuietMissingImages(map);map.addControl(new maplibregl.AttributionControl({compact:false}),'bottom-right');var url='https://tiles.openfreemap.org/styles/positron';fetch(url).then(function(r){return r.json();}).then(function(style){map.setStyle(window.goRideFixStyle?window.goRideFixStyle(style):style);}).catch(function(){map.setStyle(url);});})();
   </script>
 </body>
 </html>

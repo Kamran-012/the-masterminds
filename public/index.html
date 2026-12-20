@@ -442,6 +442,7 @@
     </form>
   </dialog>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="/map-style-fix.js"></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
 
   <script>
@@ -591,6 +592,7 @@
       doubleClickZoom:false,
       maxZoom:19
     });
+    if(window.goRideQuietMissingImages)window.goRideQuietMissingImages(map);
 
     // Credits stay expanded so Esri and OpenStreetMap attribution is always readable.
     map.addControl(new maplibregl.AttributionControl({compact:false}),'bottom-right');

@@ -44,3 +44,20 @@ test("the admin and sign-in background maps load the hosted style through the fi
     assert.ok(html.indexOf("/map-style-fix.js") < html.indexOf("maplibre-gl.js\""), page + ": the fix loads before the map");
   }
 });
+
+test("every map fills icons the style's sprite lacks with an empty image, so the console stays quiet", () => {
+  const { quietMissingImages } = require("../public/map-style-fix");
+  const added = [];
+  let handler;
+  const map = { on: (name, fn) => { if (name === "styleimagemissing") handler = fn; }, hasImage: id => added.includes(id), addImage: id => added.push(id) };
+  quietMissingImages(map);
+  for (const id of ["office", "swimming_pool", "office"]) handler({ id });
+  assert.deepEqual(added, ["office", "swimming_pool"]);
+  const fs = require("node:fs");
+  for (const file of ["public/index.html", "public/auth.html", "public/admin.html", "public/place-ai-demo.js"]) {
+    assert.match(fs.readFileSync(require.resolve("../" + file), "utf8"), /goRideQuietMissingImages\(map\)/, file);
+  }
+  for (const page of ["public/index.html", "public/place-ai.html"]) {
+    assert.match(fs.readFileSync(require.resolve("../" + page), "utf8"), /<script src="\/map-style-fix\.js"><\/script>/, page);
+  }
+});

@@ -290,7 +290,7 @@
   <script src="/map-style-fix.js"></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
   <script>
-  (function(){var el=document.getElementById('map-bg');if(!el||!window.maplibregl)return;var map=new maplibregl.Map({container:el,style:{version:8,sources:{},layers:[]},center:[87.2718,26.4525],zoom:13.4,pitch:0,bearing:0,interactive:false,attributionControl:false});map.addControl(new maplibregl.AttributionControl({compact:false}),'bottom-right');var url='https://tiles.openfreemap.org/styles/positron';fetch(url).then(function(r){return r.json();}).then(function(style){map.setStyle(window.goRideFixStyle?window.goRideFixStyle(style):style);}).catch(function(){map.setStyle(url);});})();
+  (function(){var el=document.getElementById('map-bg');if(!el||!window.maplibregl)return;var map=new maplibregl.Map({container:el,style:{version:8,sources:{},layers:[]},center:[87.2718,26.4525],zoom:13.4,pitch:0,bearing:0,interactive:false,attributionControl:false});if(window.goRideQuietMissingImages)window.goRideQuietMissingImages(map);map.addControl(new maplibregl.AttributionControl({compact:false}),'bottom-right');var url='https://tiles.openfreemap.org/styles/positron';fetch(url).then(function(r){return r.json();}).then(function(style){map.setStyle(window.goRideFixStyle?window.goRideFixStyle(style):style);}).catch(function(){map.setStyle(url);});})();
   </script>
 </body>
 </html>
