@@ -1,0 +1,107 @@
+name: GoRide app (release-signed APK)
+
+# Builds the GoRide Android app (mobile/, a Capacitor shell around the live site)
+# as a release build and signs it with the keystore kept in repository secrets:
+#   GORIDE_KEYSTORE_BASE64   the .jks file, base64-encoded
+#   GORIDE_KEYSTORE_PASSWORD the keystore password
+#   GORIDE_KEY_ALIAS         the key alias (e.g. goride)
+#   GORIDE_KEY_PASSWORD      the key password (same as the keystore password if you used one)
+#
+# When the secrets are set, a run on a branch other than main signs the APK and commits it to
+# public/downloads/goride.apk on that branch. Without the secrets it only checks that the app
+# builds and uploads an unsigned build for that check. Re-running a run uses today's secrets.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [release-signed-goride-apk]
+    paths: ["mobile/**", ".github/workflows/goride-apk.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: goride-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEYSTORE: ${{ secrets.GORIDE_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Create the Android project
+        working-directory: mobile
+        run: |
+          npm ci --no-audit --no-fund
+          npx cap add android
+          npx cap sync android
+          # GoRide's launcher icons (taken from the earlier APK)
+          cp -r icons/. android/app/src/main/res/
+          # A rising versionCode lets later builds install over this one
+          sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -E "applicationId|versionCode|versionName" android/app/build.gradle
+
+      - name: Build the release APK
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Sign the APK
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.GORIDE_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.GORIDE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.GORIDE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.GORIDE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          KS="$RUNNER_TEMP/goride.jks"
+          trap 'rm -f "$KS"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
+          OUT=mobile/android/app/build/outputs/apk/release
+          "$BT/zipalign" -f -p 4 "$OUT/app-release-unsigned.apk" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$KS" --ks-pass env:KS_PASS --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASS --out "$RUNNER_TEMP/goride.apk" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/goride.apk" | grep -E "Verified using|certificate SHA-256|certificate DN"
+
+      - name: Upload the signed APK
+        if: env.HAS_KEYSTORE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: goride-release-signed-apk
+          path: ${{ runner.temp }}/goride.apk
+          if-no-files-found: error
+
+      - name: Upload the unsigned build (build check only)
+        if: env.HAS_KEYSTORE != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: goride-release-UNSIGNED-build-check
+          path: mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+
+      - name: Note missing keystore
+        if: env.HAS_KEYSTORE != 'true'
+        run: echo "::notice::The GORIDE_KEYSTORE_* secrets are not set, so this build is unsigned and only checks that the app builds."
+
+      - name: Put the signed APK on this branch
+        if: env.HAS_KEYSTORE == 'true' && github.ref != 'refs/heads/main'
+        run: |
+          cp "$RUNNER_TEMP/goride.apk" public/downloads/goride.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/downloads/goride.apk
+          git commit -m "Replace goride.apk with the release-signed build (run ${{ github.run_number }})"
+          git push origin "HEAD:${GITHUB_REF#refs/heads/}"

@@ -1,0 +1,9 @@
+{
+  "appId": "com.goride.app",
+  "appName": "GoRide",
+  "webDir": "www",
+  "server": {
+    "url": "https://the-masterminds.vercel.app/",
+    "cleartext": false
+  }
+}

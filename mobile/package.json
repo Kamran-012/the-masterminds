@@ -1,0 +1,10 @@
+{
+  "name": "goride-mobile",
+  "private": true,
+  "description": "GoRide Android app: a Capacitor shell that opens the live site (the-masterminds.vercel.app).",
+  "devDependencies": {
+    "@capacitor/android": "^7.4.0",
+    "@capacitor/cli": "^7.4.0",
+    "@capacitor/core": "^7.4.0"
+  }
+}
