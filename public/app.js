@@ -571,7 +571,7 @@ function renderChatPanel(ride, hostId) {
         ? `<details class="pickup-phrases"><summary>Quick replies · <span lang="ne">छिटो जवाफ</span></summary>
             ${pickupPhrases.map(([en, ne], index) => `<button type="button" data-phrase="${index}">${en}<span lang="ne">${ne}</span></button>`).join("")}
            </details>` : ""}
-      <form><input maxlength="300" aria-label="Message your ride partner" placeholder="Message your ride partner" required>
+      <form><input name="message" autocomplete="off" maxlength="300" aria-label="Message your ride partner" placeholder="Message your ride partner" required>
       <button class="primary-btn" type="submit">Send</button></form>`;
     host.appendChild(panel);
     panel.querySelectorAll("[data-phrase]").forEach(button => {

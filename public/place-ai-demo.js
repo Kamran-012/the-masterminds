@@ -37,6 +37,7 @@
       container: "map", style: "/map-style.json", center: BIRATNAGAR, zoom: 13,
       maxBounds: [[86.9, 26.2], [87.7, 26.95]], attributionControl: { compact: true }, cooperativeGestures: false
     });
+    if (window.goRideQuietMissingImages) window.goRideQuietMissingImages(map);
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     map.on("load", () => {
       map.addSource("pai-areas", { type: "geojson", data: emptyFc() });

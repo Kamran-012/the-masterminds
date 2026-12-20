@@ -28,8 +28,23 @@
     return style;
   }
 
+  /* The hosted styles name icons (office, gate, swimming_pool, ...) that their sprite doesn't have, and
+   * MapLibre warns once for each. Give such an icon an empty 1x1 image: the label still shows, the warning
+   * goes away. Call once on every map right after it is created. */
+  function quietMissingImages(map) {
+    if (!map || typeof map.on !== "function") return map;
+    map.on("styleimagemissing", function (event) {
+      try {
+        if (!event || !event.id || map.hasImage(event.id)) return;
+        map.addImage(event.id, { width: 1, height: 1, data: new Uint8Array(4) });
+      } catch (error) { /* the style changed while loading; the next event retries */ }
+    });
+    return map;
+  }
+
   root.goRideFixStyle = fixStyle;
+  root.goRideQuietMissingImages = quietMissingImages;
   /** For map.setStyle(url, { transformStyle: goRideTransformStyle }). */
   root.goRideTransformStyle = function (previous, next) { return fixStyle(next); };
-  if (typeof module === "object" && module.exports) module.exports = { fixStyle: fixStyle, fixExpr: fixExpr };
+  if (typeof module === "object" && module.exports) module.exports = { fixStyle: fixStyle, fixExpr: fixExpr, quietMissingImages: quietMissingImages };
 })(typeof window !== "undefined" ? window : globalThis);
