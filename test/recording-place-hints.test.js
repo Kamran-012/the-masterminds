@@ -20,6 +20,7 @@ test("with a place list, Gemini is told the names and returns pickup, drop-off a
     fetchImpl: async (url, init) => { sent = JSON.parse(init.body); return reply({ transcript: "ट्राफिक चोक बाट कोशी अस्पताल", pickup: "Traffic Chowk", destination: "Koshi Hospital", vehicle: "Bike" })(url, init); } });
   const prompt = sent.contents[0].parts[0].text;
   assert.match(prompt, /'X bata Y'/);
+  assert.match(prompt, /GoRide's own recorded greeting played to the caller; leave that out/);
   assert.match(prompt, /write it exactly as spelled here: Traffic Chowk, Koshi Hospital\./);
   assert.deepEqual(Object.keys(sent.generationConfig.responseJsonSchema.properties), ["transcript", "pickup", "destination", "vehicle"]);
   assert.deepEqual({ ...out, model: undefined }, { transcript: "ट्राफिक चोक बाट कोशी अस्पताल", pickup: "Traffic Chowk", destination: "Koshi Hospital", vehicle: "bike", model: undefined });
