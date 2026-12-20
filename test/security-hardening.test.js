@@ -31,3 +31,10 @@ test("static file serving rejects traversal", () => {
 test("production errors do not leak stack traces to clients", () => {
   assert.ok(server.includes('status === 500 ? "Something went wrong on the server."'));
 });
+test("demo Gemini endpoints refuse other sites' pages, and every page refuses framing and plugins", () => {
+  const fs = require("node:fs");
+  const src = fs.readFileSync(require.resolve("../server.js"), "utf8");
+  assert.match(src, /"\/api\/places\/understand", "\/api\/sms\/preview", "\/api\/calls\/preview", "\/api\/calls\/transcribe", "\/api\/calls\/live\/quote"\]\.includes\(pathname\) &&\s+req\.method === "POST" && !hasVoiceToken\(req\) && crossSiteBrowserRequest\(req\)/);
+  assert.match(src, /req\.headers\["sec-fetch-site"\] === "cross-site"/);
+  assert.match(src, /"Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"/);
+});
