@@ -87,7 +87,10 @@ const SECURITY_HEADERS = {
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "geolocation=(self), camera=(), microphone=(self), payment=()",
-  "Cross-Origin-Opener-Policy": "same-origin"
+  "Cross-Origin-Opener-Policy": "same-origin",
+  // No other site may frame GoRide, load plugins, change the page's base URL or receive its forms.
+  // Scripts and map tiles are not restricted here, so maps, Gemini Live and sign-in keep working.
+  "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
 };
 if (process.env.NODE_ENV === "production") {
   SECURITY_HEADERS["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
@@ -2792,6 +2795,12 @@ route("POST", "/api/admin/calls/live-book", async ({ body, user }) => {
   }
 });
 
+/** A browser request sent from another site's page. */
+function crossSiteBrowserRequest(req) {
+  if (req.headers["sec-fetch-site"] === "cross-site") return true;
+  return req.headers.origin !== undefined && !isTrustedWrite(req);
+}
+
 function hasVoiceToken(req) {
   const expected = String(process.env.VOICE_BOOKING_WEBHOOK_SECRET || "");
   const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
@@ -3373,6 +3382,13 @@ const requestHandler = async (req, res) => {
     return sendJson(res, 400, { error: "Malformed request URL." });
   }
   if (!pathname.startsWith("/api/")) return serveStatic(req, res, pathname);
+  // The demo endpoints below need no sign-in, but they spend GoRide's Gemini quota. A page on another site
+  // can't use them from a visitor's browser: a cross-site request (by Sec-Fetch-Site or a foreign Origin) gets 403.
+  // Server-to-server callers send neither header and stay rate limited per address.
+  if (["/api/places/understand", "/api/sms/preview", "/api/calls/preview", "/api/calls/transcribe", "/api/calls/live/quote"].includes(pathname) &&
+      req.method === "POST" && !hasVoiceToken(req) && crossSiteBrowserRequest(req)) {
+    return sendJson(res, 403, { error: "Cross-site request rejected." });
+  }
   if (pathname === "/api/places/understand") return handlePlaceUnderstand(req, res);
   if (pathname === "/api/places/learn") return handlePlaceLearn(req, res);
   if (pathname === "/api/sms/preview") return handleSmsPreview(req, res);
