@@ -11,7 +11,7 @@ loadEnv();
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
   throw new Error(
-    "DATABASE_URL is not set. Copy .env.example to .env and paste your Postgres connection string."
+    "DATABASE_URL is not set. Create a .env file and set DATABASE_URL to your Postgres connection string."
   );
 }
 

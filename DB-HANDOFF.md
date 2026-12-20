@@ -30,7 +30,7 @@ Recommended/optional:
 - `GORIDE_OTP_SECRET` is required for phone-OTP account linking; keep it server-side and separate from the Neon Auth cookie secret.
 - `SMS_PROVIDER=mock` requires explicit test or development mode. Configure a real SMS provider token only in the deployment environment when live delivery is explicitly enabled.
 
-Copy `.env.example` to `.env` locally. Never commit `.env` or paste credentials into chat or source files.
+Create a `.env` file locally. Never commit `.env` or paste credentials into chat or source files.
 
 ## Database migrations
 
@@ -150,7 +150,7 @@ child branch for testing.
 ## Team workflow
 
 - Each developer uses their own Neon branch (Neon → Branches) so demo data doesn't collide.
-- Never commit `.env`; share variable *names* via `.env.example`.
+- Never commit `.env`; share variable *names* through this document and the README.
 - After pulling: `npm run db:migrate`, then `npm run db:seed` if you need demo rows.
 
 ## Phase 2 — legacy account linking
