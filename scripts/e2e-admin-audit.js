@@ -334,7 +334,7 @@ async function main() {
     const trip = {
       pickup: "Traffic Chowk", pickupCoords: { lat: 26.4547, lng: 87.2748 },
       destination: "Biratnagar Airport", destinationCoords: { lat: 26.48139, lng: 87.26389 },
-      vehicle: "Bike", payment: "Cash", expectedFare: 92, fare: 1
+      vehicle: "Bike", payment: "Cash", expectedFare: 72, fare: 1
     };
     const book = (server, changes = {}) => post(server, "/api/rides", passengerCookie, { ...trip, ...changes });
     for (const invalid of [{ pickupCoords: null }, { destinationCoords: { lat: null, lng: 0 } },
@@ -345,7 +345,7 @@ async function main() {
     const attempts = await Promise.all([book(port), book(peer)]);
     assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
     const saved = attempts.find(r => r.status === 200).json;
-    assert.equal(saved.fare, 92);
+    assert.equal(saved.fare, 72);
     const live = await request(peer, "/api/state", { cookie: passengerCookie });
     assert.equal(live.json.rides.length, 1);
     assert.equal(live.json.rides[0].id, saved.id);
@@ -370,10 +370,10 @@ async function main() {
     assert.equal((await post(port, "/api/driver/availability", driverCookie, { online: true })).status, 200);
     assert.equal((await post(port, "/api/locations", driverCookie, { lat: null, lng: 87 })).status, 400);
     assert.equal((await post(port, "/api/locations", driverCookie, trip.pickupCoords)).status, 200);
-    const next = await book(peer, { vehicle: "Car", expectedFare: 205, pickupNote: "Meet by the west gate",
+    const next = await book(peer, { vehicle: "Car", expectedFare: 164, pickupNote: "Meet by the west gate",
       verifyPickup: true, quietRide: true, chatOnly: true });
     assert.equal(next.status, 200, next.text);
-    assert.equal(next.json.fare, 205);
+    assert.equal(next.json.fare, 164);
     const offered = await request(port, "/api/state", { cookie: driverCookie });
     const offer = offered.json.rides.find(r => r.id === next.json.id);
     assert.ok(offer?.offerExpiresAt, "nearby approved driver should get a live offer");
@@ -468,7 +468,7 @@ async function main() {
     assert.equal(completed.status, 200, completed.text);
     assert.equal((await tracking(passengerCookie)).status, 404);
     // Drivers on a pass keep the whole fare.
-    assert.equal(completed.json.driverEarning, 205);
+    assert.equal(completed.json.driverEarning, 164);
     assert.equal(completed.json.commission, 0);
     assert.deepEqual((await follow(token)).json, { status: "completed" });
     await client.query("update trip_options set share_expires_at = now() where ride_id = $1", [next.json.id]);
@@ -478,7 +478,7 @@ async function main() {
     const otherTrip = async () => {
       await post(port, "/api/driver/availability", driverCookie, { online: true });
       await post(port, "/api/locations", driverCookie, trip.pickupCoords);
-      const booked = await book(port, { vehicle: "Car", expectedFare: 205 });
+      const booked = await book(port, { vehicle: "Car", expectedFare: 164 });
       assert.equal(booked.status, 200, booked.text);
       const act = (action, cookie = driverCookie) => request(peer, "/api/rides/" + booked.json.id, {
         method: "PATCH", cookie, body: { action }
@@ -513,7 +513,7 @@ async function main() {
       await client.query(`insert into driver_locations (id, name, phone, role, lat, lng, updated_at)
         values ($1, 'Other', $2, 'driver', $3, $4, now())`, ["driver:" + phone, phone, outside.lat + 0.009 * i, outside.lng]);
     }
-    const wider = await book(port, { vehicle: "Car", expectedFare: 205 });
+    const wider = await book(port, { vehicle: "Car", expectedFare: 164 });
     assert.equal(wider.status, 200, wider.text);
     const pending = async (id = wider.json.id) => (await client.query(
       "select driver_phone from ride_offers where ride_id = $1 and status = 'offered'", [id]
@@ -534,7 +534,7 @@ async function main() {
     });
     assert.equal(cancelWider.status, 200);
     assert.deepEqual(await pending(), [], "cancelling immediately frees every offered driver");
-    const retry = await book(peer, { vehicle: "Car", expectedFare: 205 });
+    const retry = await book(peer, { vehicle: "Car", expectedFare: 164 });
     assert.equal(retry.status, 200, retry.text);
     assert.equal((await pending(retry.json.id)).length, 3);
     assert.ok((await pending(retry.json.id)).includes(driverPhone));
@@ -550,23 +550,23 @@ async function main() {
     })).status, 200);
     const sharerCookie = await mintSessionCookie(crypto.randomUUID());
     assert.equal((await post(port, "/api/auth/profile", sharerCookie, { name: "Sharer", accountType: "passenger", phone: "9841212360" })).status, 200);
-    const shareLead = await book(port, { vehicle: "Car", expectedFare: 205, shareRide: true });
+    const shareLead = await book(port, { vehicle: "Car", expectedFare: 164, shareRide: true });
     assert.equal(shareLead.status, 200, shareLead.text);
     assert.equal(shareLead.json.shareRide, true);
     assert.equal(shareLead.json.sharedJoined, false);
-    assert.equal(shareLead.json.fare, 205);
+    assert.equal(shareLead.json.fare, 164);
     const bikeShare = await post(port, "/api/rides", sharerCookie, { ...trip, shareRide: true });
     assert.equal(bikeShare.status, 200, bikeShare.text);
     assert.equal(bikeShare.json.shareRide, false, "bikes carry one rider and are never shared");
     assert.equal((await request(port, "/api/rides/" + bikeShare.json.id, {
       method: "PATCH", cookie: sharerCookie, body: { action: "cancel" }
     })).status, 200);
-    const joiner = await post(port, "/api/rides", sharerCookie, { ...trip, vehicle: "Car", expectedFare: 205, shareRide: true });
+    const joiner = await post(port, "/api/rides", sharerCookie, { ...trip, vehicle: "Car", expectedFare: 164, shareRide: true });
     assert.equal(joiner.status, 200, joiner.text);
     assert.equal(joiner.json.sharedJoined, true);
-    assert.equal(joiner.json.fare, 144);
-    assert.equal(joiner.json.soloFare, 205);
-    assert.equal((await client.query("select fare from rides where id = $1", [shareLead.json.id])).rows[0].fare, 144);
+    assert.equal(joiner.json.fare, 115);
+    assert.equal(joiner.json.soloFare, 164);
+    assert.equal((await client.query("select fare from rides where id = $1", [shareLead.json.id])).rows[0].fare, 115);
     assert.deepEqual(await pending(joiner.json.id), [], "a rider who joined is not offered to drivers separately");
     await client.query("update ride_offers set status = 'cancelled' where ride_id = $1 and status = 'offered'", [shareLead.json.id]);
     assert.equal((await post(port, "/api/driver/availability", driverCookie, { online: true })).status, 200);
@@ -581,7 +581,7 @@ async function main() {
     assert.deepEqual(both.rows.map(r => [r.status, r.driver_phone]), [["accepted", driverPhone], ["accepted", driverPhone]]);
     const joinerCancel = await request(port, "/api/rides/" + joiner.json.id, { method: "PATCH", cookie: sharerCookie, body: { action: "cancel" } });
     assert.equal(joinerCancel.status, 200, joinerCancel.text);
-    assert.equal((await client.query("select fare from rides where id = $1", [shareLead.json.id])).rows[0].fare, 205, "the other rider goes back to their own fare");
+    assert.equal((await client.query("select fare from rides where id = $1", [shareLead.json.id])).rows[0].fare, 164, "the other rider goes back to their own fare");
     assert.equal((await request(port, "/api/rides/" + shareLead.json.id, {
       method: "PATCH", cookie: passengerCookie, body: { action: "cancel" }
     })).status, 200);
