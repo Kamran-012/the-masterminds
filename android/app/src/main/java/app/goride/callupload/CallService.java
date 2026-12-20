@@ -23,13 +23,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Runs while the switch is on. When a call rings it answers after 2 seconds; when the call ends it waits for the
+ * Runs while the switch is on. When a call rings it answers after 15 seconds; when the call ends it waits for the
  * phone's own call recorder to save the file, then uploads the newest recording with the caller's number.
  */
 public class CallService extends Service {
     private static final String CHANNEL = "goride_calls";
     private static final int NOTIFICATION_ID = 7;
-    private static final long ANSWER_AFTER_MS = 2_000;
+    private static final long ANSWER_AFTER_MS = 15_000;
     private static final long WAIT_FOR_FILE_MS = 5_000;
 
     private final Handler main = new Handler(Looper.getMainLooper());
