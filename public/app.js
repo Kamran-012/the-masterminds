@@ -219,7 +219,7 @@ function updateFare() {
   $("fare").textContent = quote ? money(quote.fare) : "—";
   const detail = $("fareBasis");
   if (detail) detail.textContent = quote
-    ? `${money(quote.base)} + ${money(quote.rate)}/km · ${quote.km.toFixed(2)} km straight line`
+    ? `${money(quote.base)} for the first ${quote.includedKm} km + ${money(quote.rate)}/km · about ${quote.roadKm.toFixed(1)} km by road`
     : "Select two different stops to see your fare.";
   window.dispatchEvent(new CustomEvent("goride:fare-updated"));
 }
@@ -397,7 +397,7 @@ $("driverApply").addEventListener("click", () => {
     $("driverVehicle").value = app.vehicle || "Bike";
     $("driverVehicleModel").value = app.vehicleModel || "";
     $("driverVehicleColor").value = app.vehicleColor || "";
-    renderDriverSubscriptionOptions(app.vehicle || "Bike", app.subscriptionPlan || "demo_free");
+    renderDriverSubscriptionOptions(app.vehicle || "Bike", app.subscriptionPlan || "daily");
     $("driverPhone").readOnly = true;
     $("applicationMessage").textContent =
       app.status === "action_required"
@@ -419,8 +419,8 @@ $("driverApply").addEventListener("click", () => {
     intro.textContent = "Add your driver and vehicle details. Your application will be reviewed before you can receive rides.";
     statusBox.classList.add("hidden");
     statusBox.innerHTML = "";
-    renderDriverSubscriptionOptions($("driverVehicle").value, "demo_free");
-    $("applicationMessage").textContent = "Complete the form and choose a subscription plan.";
+    renderDriverSubscriptionOptions($("driverVehicle").value, "daily");
+    $("applicationMessage").textContent = "Complete the form and choose the pass you plan to buy.";
     submitButton.textContent = "Submit application";
   }
   $("applicationDialog").showModal();
@@ -441,7 +441,7 @@ $("applicationForm").addEventListener("submit", async event => {
     const vehicleModel = $("driverVehicleModel").value.trim();
     const vehicleColor = $("driverVehicleColor").value.trim();
     const selectedPlan = document.querySelector('input[name="driverSubscription"]:checked');
-    if (!selectedPlan) throw new Error("Choose a subscription plan.");
+    if (!selectedPlan) throw new Error("Choose a driver pass.");
     if (!license || !vehicleNumber || !vehicleModel || !vehicleColor) {
       message.textContent = "Complete all required driver and vehicle fields.";
       return;
@@ -454,7 +454,7 @@ $("applicationForm").addEventListener("submit", async event => {
         vehicleNumber,
         vehicleModel,
         vehicleColor,
-        subscriptionPlan: document.querySelector('input[name="driverSubscription"]:checked')?.value || "demo_free"
+        subscriptionPlan: selectedPlan.value
       }
     });
     await refresh();
@@ -514,20 +514,32 @@ async function rideAction(id, action, extra = {}) {
 }
 
 
-const subscriptionCatalog={
- Car:[{value:"daily",label:"Daily",price:100,days:1},{value:"monthly",label:"Monthly",price:2000,days:30},{value:"yearly",label:"Yearly",price:20000,days:365}],
- Bike:[{value:"daily",label:"Daily",price:40,days:1},{value:"weekly",label:"Weekly",price:250,days:7},{value:"monthly",label:"Monthly",price:900,days:30}],
- "Auto / E-rickshaw":[{value:"daily",label:"Daily",price:40,days:1},{value:"weekly",label:"Weekly",price:250,days:7},{value:"monthly",label:"Monthly",price:900,days:30}]
-};
-function renderDriverSubscriptionOptions(type,selected="demo_free"){
+const passes=window.GoRideDriverPass;
+const dayWord=days=>days===1?"1 day":`${days} days`;
+function renderDriverSubscriptionOptions(type,selected="daily"){
  const host=document.querySelector(".subscription-picker");if(!host)return;
- const plans=subscriptionCatalog[type]||subscriptionCatalog.Bike;
- host.innerHTML='<legend class="field-label">Choose a driver subscription</legend>'+
- plans.map((p,i)=>`<label class="subscription-option"><input type="radio" name="driverSubscription" value="${p.value}" ${i===0?'required':''} ${selected===p.value?'checked':''}><span><strong>${p.label}</strong><b>NPR ${p.price.toLocaleString("en-IN")}</b><small>Valid for ${p.days} day(s)</small></span></label>`).join("")+
- `<label class="subscription-option demo-plan"><input type="radio" name="driverSubscription" value="demo_free" ${selected==="demo_free"?"checked":""}><span><strong>Free demo</strong><b>NPR 0</b><small>Testing only · no payment</small></span></label>`;
+ const plans=passes.plansFor(type);
+ const chosen=passes.findPlan(type,selected)?.value||plans[0].value;
+ host.innerHTML='<legend class="field-label">Choose your driver pass</legend>'+
+ plans.map((p,i)=>`<label class="subscription-option"><input type="radio" name="driverSubscription" value="${p.value}" ${i===0?'required':''} ${chosen===p.value?'checked':''}><span><strong>${p.label}</strong><b>NPR ${p.price.toLocaleString("en-IN")}</b><small>Get ride offers for ${dayWord(p.days)}</small></span></label>`).join("");
 }
-function subscriptionSummary(type,value){if(value==="demo_free"||!value)return "Free demo · NPR 0";const p=(subscriptionCatalog[type]||[]).find(x=>x.value===value);return p?`${p.label} · NPR ${p.price.toLocaleString("en-IN")}`:"Not selected";}
-$("driverVehicle").addEventListener("change",()=>{const v=document.querySelector('input[name="driverSubscription"]:checked')?.value||"demo_free";renderDriverSubscriptionOptions($("driverVehicle").value,v);});
+function subscriptionSummary(type,value){const p=passes.findPlan(type,value);return p?`${p.label} · NPR ${p.price.toLocaleString("en-IN")}`:"Not chosen yet";}
+$("driverVehicle").addEventListener("change",()=>{const v=document.querySelector('input[name="driverSubscription"]:checked')?.value||"daily";renderDriverSubscriptionOptions($("driverVehicle").value,v);});
+function renderDriverPass(approved){
+ const box=$("driverPass");if(!box)return;
+ const pass=state.driver.pass||{active:false};
+ const vehicle=state.application?.vehicle||"Bike";
+ box.hidden=!approved;
+ if(!approved)return;
+ const until=pass.expiresAt?new Date(pass.expiresAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
+ $("driverPassStatus").textContent=pass.active?`${pass.label} active until ${until}. You keep the whole fare of every trip.`:"Buy a pass to go online and get ride offers. You keep the whole fare of every trip.";
+ $("driverPassOptions").innerHTML=passes.plansFor(vehicle).map(p=>`<button type="button" class="secondary-btn driver-pass-buy" data-plan="${p.value}"><strong>${p.label}</strong> NPR ${p.price.toLocaleString("en-IN")}</button>`).join("");
+ $("driverPassOptions").querySelectorAll("[data-plan]").forEach(button=>{button.onclick=async()=>{
+  button.disabled=true;
+  try{await api("/api/driver/pass",{method:"POST",body:{plan:button.dataset.plan}});await refresh();$("driverPassNote").textContent="Pass active. Demo: no money was collected.";}
+  catch(err){$("driverPassNote").textContent=err.message;button.disabled=false;}
+ };});
+}
 async function renderDriverSuggestions(){
  const host=$("driverSuggestionContent");if(!host)return;
  if(getSession()?.role!=="driver"){host.innerHTML="<p>Sign in with a driver account to see area suggestions.</p>";return;}
@@ -875,7 +887,9 @@ function render() {
   const driverApplication = current.role === "driver" ? state.application : null;
   const approved = !!(driverApplication && driverApplication.status === "approved");
   const toggle = $("availabilityToggle");
-  toggle.disabled = !approved;
+  const hasPass = Boolean(state.driver.pass?.active);
+  toggle.disabled = !approved || (!hasPass && !state.driver.online);
+  renderDriverPass(approved);
   toggle.setAttribute("aria-pressed", String(state.driver.online && approved));
 
   const approvalBanner = $("driverView").querySelector(".approval-banner");
@@ -903,6 +917,8 @@ function render() {
   $("availabilityText").textContent = state.driver.online ? "Available" : "Offline";
   $("availabilityHelp").textContent = !approved
     ? "Admin approval required."
+    : !hasPass && !state.driver.online
+    ? "Buy a driver pass to go online."
     : state.driver.online
     ? "You are online and can receive ride requests."
     : "You are offline.";
@@ -941,7 +957,7 @@ function render() {
     )}</span></p><p><b>Drop-off</b><span>${escapeHTML(ride.destination)}</span></p><p><b>Ride</b><span>${escapeHTML(
       ride.vehicle
     )}${ride.shareRiders ? ` · shared: ${ride.shareRiders + 1} riders, nearby pickups${ride.womenOnly ? ", women only" : ""}` : ""}</span></p><div class="request-fare"><span>Ride fare</span><strong>${money(ride.fare)}</strong></div>
-    <p class="fine-print">You earn <strong>${money(earning)}</strong> after the ${money(commission)} GoRide fee, before expenses.</p>
+    <p class="fine-print">You keep <strong>${money(earning)}</strong>${commission ? ` after the ${money(commission)} GoRide fee` : ", the whole fare: your pass covers GoRide"}, before expenses.</p>
     ${ride.offerExpiresAt ? `<div class="offer-timer" data-ride="${escapeHTML(ride.id)}" data-expires="${escapeHTML(ride.offerExpiresAt)}" role="timer" aria-live="off"><span class="offer-timer-track"><span class="offer-timer-bar"></span></span><small>Respond soon</small></div>` : ""}<div class="button-row"><button class="secondary-btn" id="rejectRide">Decline</button><button class="primary-btn" id="acceptRide">Accept ride</button></div>`;
     tickOfferTimers();
     $("rejectRide").onclick = () => rideAction(ride.id, "decline");

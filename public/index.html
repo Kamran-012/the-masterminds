@@ -271,6 +271,11 @@
               </div>
               <button id="availabilityToggle" class="toggle toggle-lg" type="button" aria-pressed="false" aria-label="Receive ride requests"><span></span></button>
             </div>
+            <div class="driver-sms-mode driver-pass" id="driverPass" hidden>
+              <div class="driver-sms-row"><div><strong>Driver pass</strong><small id="driverPassStatus">Buy a pass to go online and get ride offers.</small></div></div>
+              <div class="button-row driver-pass-options" id="driverPassOptions"></div>
+              <small id="driverPassNote" class="fine-print" aria-live="polite">No payment is collected yet (demo).</small>
+            </div>
             <div class="driver-sms-mode" id="driverSmsMode">
               <div class="driver-sms-row">
                 <div><strong>SMS mode</strong><small id="smsModeHelp">For places with weak internet: get ride offers by text. Off by default.</small></div>
@@ -424,12 +429,11 @@
             <label class="driver-field" for="driverVehicleColor"><span>Vehicle colour</span><input id="driverVehicleColor" required minlength="2" maxlength="30" placeholder="e.g. Black"></label>
           </div>
         </section>
-        <section class="driver-form-section"><div class="driver-form-section-title"><span>03</span><div><h3>Choose a subscription</h3><p>Demo selection only; no payment is collected.</p></div></div>
-          <fieldset class="subscription-picker"><legend class="sr-only">Choose a driver subscription</legend>
-            <label class="subscription-option"><input type="radio" name="driverSubscription" value="daily" required><span><strong>Daily</strong><b>NPR 40</b><small>Valid for 1 day</small></span></label>
-            <label class="subscription-option"><input type="radio" name="driverSubscription" value="weekly"><span><strong>Weekly</strong><b>NPR 250</b><small>Valid for 7 days</small></span></label>
-            <label class="subscription-option"><input type="radio" name="driverSubscription" value="monthly"><span><strong>Monthly</strong><b>NPR 900</b><small>Valid for 30 days</small></span></label>
-            <label class="subscription-option demo-plan"><input type="radio" name="driverSubscription" value="demo_free"><span><strong>Free demo</strong><b>NPR 0</b><small>Testing only · no payment</small></span></label>
+        <section class="driver-form-section"><div class="driver-form-section-title"><span>03</span><div><h3>Choose your driver pass</h3><p>Drivers buy a pass to get ride offers and keep the whole fare. You buy it after approval; no payment is collected yet.</p></div></div>
+          <fieldset class="subscription-picker"><legend class="sr-only">Choose your driver pass</legend>
+            <label class="subscription-option"><input type="radio" name="driverSubscription" value="daily" required checked><span><strong>Day pass</strong><b>NPR 40</b><small>Get ride offers for 1 day</small></span></label>
+            <label class="subscription-option"><input type="radio" name="driverSubscription" value="weekly"><span><strong>Week pass</strong><b>NPR 250</b><small>Get ride offers for 7 days</small></span></label>
+            <label class="subscription-option"><input type="radio" name="driverSubscription" value="monthly"><span><strong>Month pass</strong><b>NPR 900</b><small>Get ride offers for 30 days</small></span></label>
           </fieldset>
         </section>
         <div class="driver-application-footnote">🔒 Your application details are shared with authorized GoRide administrators for review. Do not enter bank or card details.</div>
@@ -482,6 +486,7 @@
   </script>
   <script src="/city-search.js"></script>
   <script src="/ride-pricing.js"></script>
+  <script src="/driver-pass.js"></script>
   <script src="/ride-progress.js"></script>
   <script src="/ride-alerts.js"></script>
   <script src="app.js"></script>
