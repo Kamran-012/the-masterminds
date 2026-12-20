@@ -70,3 +70,18 @@ test("with only one place named, it still asks the rider to call again", async (
   assert.equal(out.body.action, "unclear");
   assert.deepEqual(turns, ["garbled phone words"]);
 });
+
+test("Gemini's named pickup plus the destination the words matched makes a full trip", async () => {
+  const turns = [];
+  const d = {
+    normalizePhone: p => p,
+    transcribe: async () => ({ transcript: "mumble Koshi Hospital jane", pickup: "Traffic Chowk", destination: "" }),
+    firstTurn: async text => { turns.push(text); return text.includes(" bata ") ? confirmFor(text)
+      : { action: "listen", state: { pickup: null, destination: { bookingName: "Koshi Hospital" }, asking: "pickup", options: [] } }; },
+    book: async out => ({ action: "booked", rideId: "R2", fare: 90 }),
+    sendSms: async () => {}, alertAdmin: async () => {}, log: () => {}
+  };
+  const out = await rec.handleRecording({ id: "z", phone: "9800000001", audio, mimeType: "audio/wav", lang: "ne" }, d);
+  assert.equal(out.body.action, "booked");
+  assert.deepEqual(turns, ["mumble Koshi Hospital jane", "Traffic Chowk bata Koshi Hospital"]);
+});
