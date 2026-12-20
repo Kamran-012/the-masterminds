@@ -334,7 +334,7 @@ async function main() {
     const trip = {
       pickup: "Traffic Chowk", pickupCoords: { lat: 26.4547, lng: 87.2748 },
       destination: "Biratnagar Airport", destinationCoords: { lat: 26.48139, lng: 87.26389 },
-      vehicle: "Bike", payment: "Cash", expectedFare: 88, fare: 1
+      vehicle: "Bike", payment: "Cash", expectedFare: 92, fare: 1
     };
     const book = (server, changes = {}) => post(server, "/api/rides", passengerCookie, { ...trip, ...changes });
     for (const invalid of [{ pickupCoords: null }, { destinationCoords: { lat: null, lng: 0 } },
@@ -345,7 +345,7 @@ async function main() {
     const attempts = await Promise.all([book(port), book(peer)]);
     assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
     const saved = attempts.find(r => r.status === 200).json;
-    assert.equal(saved.fare, 88);
+    assert.equal(saved.fare, 92);
     const live = await request(peer, "/api/state", { cookie: passengerCookie });
     assert.equal(live.json.rides.length, 1);
     assert.equal(live.json.rides[0].id, saved.id);
@@ -359,13 +359,21 @@ async function main() {
        values ($1, $2, 'Trip driver', 'Car', 'TEST 123', 'Alto', 'Silver', 'demo_free', 'approved')`,
       ["E2E-TRIP-" + Date.now(), driverPhone]
     );
+    // No pass, no ride offers: the driver buys a day pass (demo, no payment) before going online.
+    assert.equal((await post(port, "/api/driver/availability", driverCookie, { online: true })).status, 403);
+    assert.equal((await post(port, "/api/driver/pass", driverCookie, { plan: "yearly" })).status, 400);
+    const pass = await post(port, "/api/driver/pass", driverCookie, { plan: "daily" });
+    assert.equal(pass.status, 200, pass.text);
+    assert.equal(pass.json.pass.active, true);
+    assert.equal(pass.json.price, 100);
+    assert.equal(pass.json.paid, false);
     assert.equal((await post(port, "/api/driver/availability", driverCookie, { online: true })).status, 200);
     assert.equal((await post(port, "/api/locations", driverCookie, { lat: null, lng: 87 })).status, 400);
     assert.equal((await post(port, "/api/locations", driverCookie, trip.pickupCoords)).status, 200);
-    const next = await book(peer, { vehicle: "Car", expectedFare: 208, pickupNote: "Meet by the west gate",
+    const next = await book(peer, { vehicle: "Car", expectedFare: 205, pickupNote: "Meet by the west gate",
       verifyPickup: true, quietRide: true, chatOnly: true });
     assert.equal(next.status, 200, next.text);
-    assert.equal(next.json.fare, 208);
+    assert.equal(next.json.fare, 205);
     const offered = await request(port, "/api/state", { cookie: driverCookie });
     const offer = offered.json.rides.find(r => r.id === next.json.id);
     assert.ok(offer?.offerExpiresAt, "nearby approved driver should get a live offer");
@@ -459,8 +467,9 @@ async function main() {
     const completed = await advance("complete");
     assert.equal(completed.status, 200, completed.text);
     assert.equal((await tracking(passengerCookie)).status, 404);
-    assert.equal(completed.json.driverEarning, 187);
-    assert.equal(completed.json.commission, 21);
+    // Drivers on a pass keep the whole fare.
+    assert.equal(completed.json.driverEarning, 205);
+    assert.equal(completed.json.commission, 0);
     assert.deepEqual((await follow(token)).json, { status: "completed" });
     await client.query("update trip_options set share_expires_at = now() where ride_id = $1", [next.json.id]);
     assert.equal((await follow(token)).status, 404);
@@ -469,7 +478,7 @@ async function main() {
     const otherTrip = async () => {
       await post(port, "/api/driver/availability", driverCookie, { online: true });
       await post(port, "/api/locations", driverCookie, trip.pickupCoords);
-      const booked = await book(port, { vehicle: "Car", expectedFare: 208 });
+      const booked = await book(port, { vehicle: "Car", expectedFare: 205 });
       assert.equal(booked.status, 200, booked.text);
       const act = (action, cookie = driverCookie) => request(peer, "/api/rides/" + booked.json.id, {
         method: "PATCH", cookie, body: { action }
@@ -497,13 +506,14 @@ async function main() {
     for (let i = 1; i <= 3; i++) {
       const phone = "984121237" + i;
       await client.query("insert into users (name, phone, role, password_hash) values ('Other', $1, 'driver', 'fixture')", [phone]);
-      await client.query(`insert into driver_applications (id, phone, name, vehicle, vehicle_number, vehicle_model, vehicle_color, subscription_plan, status)
-        values ($1, $2, 'Other', 'Car', $3, 'Alto', 'Silver', 'demo_free', 'approved')`, ["EXTRA-" + i, phone, "TEST " + i]);
+      await client.query(`insert into driver_applications (id, phone, name, vehicle, vehicle_number, vehicle_model, vehicle_color, subscription_plan, status,
+          subscription_status, subscription_started_at, subscription_expires_at)
+        values ($1, $2, 'Other', 'Car', $3, 'Alto', 'Silver', 'daily', 'approved', 'active', now(), now() + interval '1 day')`, ["EXTRA-" + i, phone, "TEST " + i]);
       await client.query("insert into driver_status (phone, online) values ($1, true)", [phone]);
       await client.query(`insert into driver_locations (id, name, phone, role, lat, lng, updated_at)
         values ($1, 'Other', $2, 'driver', $3, $4, now())`, ["driver:" + phone, phone, outside.lat + 0.009 * i, outside.lng]);
     }
-    const wider = await book(port, { vehicle: "Car", expectedFare: 208 });
+    const wider = await book(port, { vehicle: "Car", expectedFare: 205 });
     assert.equal(wider.status, 200, wider.text);
     const pending = async (id = wider.json.id) => (await client.query(
       "select driver_phone from ride_offers where ride_id = $1 and status = 'offered'", [id]
@@ -524,7 +534,7 @@ async function main() {
     });
     assert.equal(cancelWider.status, 200);
     assert.deepEqual(await pending(), [], "cancelling immediately frees every offered driver");
-    const retry = await book(peer, { vehicle: "Car", expectedFare: 208 });
+    const retry = await book(peer, { vehicle: "Car", expectedFare: 205 });
     assert.equal(retry.status, 200, retry.text);
     assert.equal((await pending(retry.json.id)).length, 3);
     assert.ok((await pending(retry.json.id)).includes(driverPhone));
