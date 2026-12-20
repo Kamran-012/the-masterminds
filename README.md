@@ -11,7 +11,7 @@ GoRide is a ride-booking web application prototype for passengers, drivers and a
 - Driver pass instead of a per-trip commission: an approved driver buys a pass to go online and get ride offers, and keeps the whole fare (public/driver-pass.js). No payment gateway yet, so buying activates the pass without collecting money.
   - Bike and Auto / E-rickshaw: NPR 40 a day, NPR 250 a week, NPR 900 a month.
   - Car: NPR 100 a day, NPR 600 a week, NPR 2,000 a month.
-- Fares (public/ride-pricing.js), set under Nepal's draft ride-hailing caps (NPR 25/km bike, NPR 55/km car, minimum charge for the first 2 km): Bike NPR 50 for the first 2 km then NPR 20/km; Auto NPR 60 then NPR 22/km; Car NPR 110 then NPR 45/km, on road distance estimated as 1.3 times the straight line.
+- Fares (public/ride-pricing.js), set under Nepal's draft ride-hailing caps (NPR 25/km bike, NPR 55/km car, minimum charge for the first 2 km): Bike NPR 40 for the first 2 km then NPR 15/km; Auto NPR 50 then NPR 18/km; Car NPR 90 then NPR 35/km (lowered 20 Dec 2026), on road distance estimated as 1.3 times the straight line.
 - Live driver GPS sharing through the authenticated API and Leaflet map.
 - Ride chat stored with the ride record and available to its assigned passenger and driver.
 - Passenger ride ratings stored in PostgreSQL.

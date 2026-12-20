@@ -2,8 +2,8 @@
 // keep the whole fare of every trip. Shared by the driver screen and the server.
 //
 // Prices: a bike rider doing 10 trips of about 4 km a day takes in roughly
-// NPR 800 at GoRide fares. A 10% per-trip commission (the cap in Nepal's draft
-// ride-hailing standard, and what inDrive charges) would cost them about NPR 80
+// NPR 700 at GoRide fares. A 10% per-trip commission (the cap in Nepal's draft
+// ride-hailing standard, and what inDrive charges) would cost them about NPR 70
 // a day; the day pass is NPR 40. Weekly and monthly passes cost less per day.
 // No payment gateway is connected yet: buying a pass in the app activates it
 // without collecting money (demo).

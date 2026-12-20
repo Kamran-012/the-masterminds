@@ -1,14 +1,20 @@
 // Shared by the booking screen and POST /api/rides. The server always
 // recalculates the fare from the submitted pins. Road routing is for ETA only.
 //
-// Fares (Dec 2026), set against Nepal's draft Digital Mobility Service Operation
-// Standards (DoTM, published for comment 20 April 2026): at most NPR 25/km for
-// two-wheelers and NPR 55/km for cars, a minimum charge covering the first 2 km
-// (NPR 50 bike, NPR 110 car). Bike riders report earning NPR 12-14/km against a
-// running cost of NPR 14-15/km (Kathmandu Post, 13 Aug 2026), so GoRide pays
-// above cost and stays under the cap. No official auto/e-rickshaw rate exists;
-// autos sit between bike and car. Drivers buy a pass (public/driver-pass.js) and
-// keep the whole fare, so there is no per-trip commission.
+// Fares (lowered 20 Dec 2026): Bike NPR 40 for the first 2 km then NPR 15/km,
+// Auto NPR 50 then NPR 18/km, Car NPR 90 then NPR 35/km. Riders found the
+// earlier fares (Bike 50 + 20/km) too high. Nepal's draft Digital Mobility
+// Service Operation Standards (DoTM, published for comment 20 April 2026) cap
+// fares at NPR 25/km for two-wheelers and NPR 55/km for cars, so these sit well
+// under the cap. Pathao bike riders report earning NPR 12-14/km after about 20%
+// commission (Kathmandu Post, 13 Aug 2026), and as little as NPR 9-10/km by
+// November (Asia Daily, 27 Nov 2026), against a running cost of NPR 14-15/km.
+// On GoRide drivers buy a pass (public/driver-pass.js) and keep the whole fare,
+// so NPR 15/km still pays a bike driver at or above cost and above what they
+// net on Pathao, while the rider pays about what Pathao charges or less. The
+// NPR 40 bike base matches Yango's entry fare. No official auto/e-rickshaw rate
+// exists; autos sit between bike and car. Biratnagar taxis run about NPR 200
+// base + NPR 40/km, so cars stay well under that.
 //
 // Pins give straight-line distance; roads in Biratnagar run about 1.3 times
 // longer, so the fare is charged on that estimated road distance.
@@ -17,9 +23,9 @@
   const ROAD_FACTOR = 1.3;
   const INCLUDED_KM = 2;
   const tariffs = {
-    Bike: { base: 50, rate: 20 },
-    Auto: { base: 60, rate: 22 },
-    Car: { base: 110, rate: 45 }
+    Bike: { base: 40, rate: 15 },
+    Auto: { base: 50, rate: 18 },
+    Car: { base: 90, rate: 35 }
   };
   // Pass model: GoRide earns from driver passes, not from each trip.
   const COMMISSION_RATE = 0;
