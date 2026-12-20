@@ -15,6 +15,7 @@ const adminAccess = require("./lib/admin-access");
 const { adminAuthUserIds } = adminAccess;
 const { isTrustedWrite, retryAfter, overLimit, clientAddress } = require("./lib/request-policy");
 const { subscriptionState } = require("./lib/subscriptions");
+const driverPass = require("./public/driver-pass");
 const { migrationState } = require("./lib/db-health");
 const places = require("./lib/places");
 const placeAi = require("./lib/place-ai");
@@ -263,6 +264,15 @@ async function approvedDriver(phone) {
   return result.rows[0]?.status === "approved";
 }
 
+/** The driver's pass: only a bought, unexpired pass lets them go online and get offers. */
+async function driverPassState(phone) {
+  const result = await db.query(
+    "select vehicle, subscription_plan, subscription_status, subscription_expires_at from driver_applications where phone = $1",
+    [phone]
+  );
+  return driverPass.passState(result.rows[0]);
+}
+
 async function driverOnline(phone) {
   const result = await db.query("select online from driver_status where phone = $1", [phone]);
   return Boolean(result.rows[0]?.online);
@@ -324,13 +334,11 @@ function readDriverFields(body, { allowMissingQr = false } = {}) {
   }
   fields.license = documents.normalizeLicence(fields.license);
   fields.vehicleNumber = documents.normalizePlate(fields.vehicleNumber);
-  const allowedPlans = {
-    Car: ["daily", "monthly", "yearly", "demo_free"],
-    Bike: ["daily", "weekly", "monthly", "demo_free"],
-    "Auto / E-rickshaw": ["daily", "weekly", "monthly", "demo_free"]
-  };
-  if (!allowedPlans[fields.vehicle]?.includes(fields.subscriptionPlan)) {
-    throw new HttpError(400, "Choose a valid subscription plan for the selected vehicle.");
+  // The plan chosen here is the pass the driver means to buy; it is bought from the driver screen.
+  // "demo_free" is still accepted from older app versions.
+  if (!driverPass.catalog[fields.vehicle] ||
+      (fields.subscriptionPlan !== "demo_free" && !driverPass.findPlan(fields.vehicle, fields.subscriptionPlan))) {
+    throw new HttpError(400, "Choose a valid pass for the selected vehicle.");
   }
 
   if (fields.qrImage) {
@@ -962,6 +970,8 @@ async function dispatchNextOffer(rideId, refill = false) {
                 extract(epoch from (now() - l.updated_at)) / 60 as last_seen_min
            from driver_locations l
            join driver_applications a on a.phone = l.phone and a.status = 'approved'
+                and a.subscription_status = 'active' and a.subscription_expires_at > now()
+                and a.subscription_plan <> 'demo_free'
            left join driver_status s on s.phone = l.phone
           where l.role = 'driver' and s.online = true
             and l.updated_at > now() - interval '2 minutes'
@@ -1184,6 +1194,7 @@ route("GET", "/api/state", async ({ user }) => {
     serverTime: new Date().toISOString(),
     driver: {
       online: isDriver ? await driverOnline(user.phone) : false,
+      pass: isDriver ? await driverPassState(user.phone) : null,
       ...(isDriver ? await driverSmsSetting(user.phone) : { smsMode: false, smsPhone: null }),
       wallet: summary.rows[0].wallet,
       completedRides: summary.rows[0].completed
@@ -1757,6 +1768,9 @@ route("PATCH", "/api/rides/:id", async ({ user, params, body }) => {
     if (!(await driverOnline(user.phone))) {
       throw new HttpError(403, "Go online before accepting a ride.");
     }
+    if (!(await driverPassState(user.phone)).active) {
+      throw new HttpError(403, "Your driver pass has ended. Buy a pass to accept rides.");
+    }
 
     const accepted = await db.withClient(async client => {
       await client.query("begin");
@@ -2091,6 +2105,9 @@ route("POST", "/api/driver/availability", async ({ user, body }) => {
   }
 
   const online = Boolean(body.online);
+  if (online && !(await driverPassState(user.phone)).active) {
+    throw new HttpError(403, "Buy a driver pass to go online and get ride offers.");
+  }
   if (online) {
     await db.query(
       `insert into driver_status (phone, online, updated_at) values ($1, true, now())
@@ -2100,6 +2117,31 @@ route("POST", "/api/driver/availability", async ({ user, body }) => {
     await setDriverOffline(user.phone);
   }
   return { online };
+});
+
+// Driver pass: an approved driver buys a day, week or month pass to go online and get ride offers,
+// and keeps the whole fare. No payment gateway is connected: the pass is activated without payment (demo).
+route("POST", "/api/driver/pass", async ({ user, body }) => {
+  if (user.role !== "driver") throw new HttpError(403, "Only drivers can buy a pass.");
+  const application = await db.query(
+    "select vehicle, status, subscription_plan, subscription_status, subscription_expires_at from driver_applications where phone = $1",
+    [user.phone]
+  );
+  const row = application.rows[0];
+  if (row?.status !== "approved") throw new HttpError(403, "Your driver application must be approved before you buy a pass.");
+  const plan = driverPass.findPlan(row.vehicle, body.plan);
+  if (!plan) throw new HttpError(400, "Choose a day, week or month pass.");
+  const period = driverPass.passPeriod(plan, driverPass.passState(row));
+  const saved = await db.query(
+    `update driver_applications
+        set subscription_plan = $2, subscription_status = 'active',
+            subscription_started_at = $3, subscription_expires_at = $4
+      where phone = $1 and status = 'approved'
+      returning vehicle, subscription_plan, subscription_status, subscription_expires_at`,
+    [user.phone, plan.value, period.startedAt, period.expiresAt]
+  );
+  if (!saved.rowCount) throw new HttpError(409, "Your application changed. Refresh and try again.");
+  return { pass: driverPass.passState(saved.rows[0]), price: plan.price, paid: false };
 });
 
 // Optional SMS mode for drivers with weak or no internet. Off by default, and it
