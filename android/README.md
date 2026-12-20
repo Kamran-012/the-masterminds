@@ -2,7 +2,7 @@
 
 A small app for the team's GoRide phone. It replaces the Automate flow in `docs/CALL_RECORDING.md`:
 
-1. When a call rings, it answers after 13 seconds.
+1. When a call rings, it answers at once and, if you chose a greeting, turns on the speaker and plays it so the caller hears it.
 2. The phone's own recorder records the call (turn on Phone app > Settings > Record calls > Auto record calls).
 3. When the call ends, it finds the newest recording (Recordings/Call on Samsung) and sends it to
    `POST /api/voice/recordings` with the caller's number and the upload secret. GoRide books the ride or
