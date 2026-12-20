@@ -31,10 +31,7 @@ Requirements: Node.js 20.12 or newer and a PostgreSQL database.
    ```bash
    npm install
    ```
-3. Copy the environment template:
-   ```bash
-   cp .env.example .env
-   ```
+3. Create a `.env` file in the project folder.
 4. Fill the required server-side values in `.env` (see the database and authentication setup below).
 5. Start GoRide:
    ```bash
