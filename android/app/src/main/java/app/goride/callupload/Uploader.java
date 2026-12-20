@@ -56,6 +56,28 @@ final class Uploader {
         return null;
     }
 
+    /** Tell GoRide the phone just answered, so /greeting.html on the laptop plays the greeting. Background thread. */
+    static void ring(Context c) {
+        String secret = Store.secret(c);
+        if (secret.isEmpty()) return;
+        HttpURLConnection con = null;
+        try {
+            con = (HttpURLConnection) new URL(Store.server(c) + "/api/voice/ring").openConnection();
+            con.setRequestMethod("POST");
+            con.setConnectTimeout(5_000);
+            con.setReadTimeout(5_000);
+            con.setRequestProperty("Authorization", "Bearer " + secret);
+            con.setDoOutput(true);
+            try (OutputStream out = con.getOutputStream()) { out.write(new byte[0]); }
+            int code = con.getResponseCode();
+            Store.log(c, code == 200 ? "Told the laptop to play the greeting." : "Greeting signal refused (" + code + ").");
+        } catch (Exception e) {
+            Store.log(c, "Couldn't signal the laptop (" + e.getClass().getSimpleName() + ").");
+        } finally {
+            if (con != null) con.disconnect();
+        }
+    }
+
     /** Upload with retries. Deletes the file after GoRide answers 200. Runs on a background thread. */
     static void upload(Context c, File file, String phone, String id) {
         String secret = Store.secret(c);

@@ -61,6 +61,8 @@ public class CallService extends Service {
             } else if (TelephonyManager.EXTRA_STATE_OFFHOOK.equals(state) && !state.equals(lastState)) {
                 answeredAt = System.currentTimeMillis();
                 Store.log(CallService.this, "Call answered.");
+                // The phone's own speaker is cut out by echo cancellation, so the laptop plays the greeting instead.
+                worker.execute(() -> Uploader.ring(CallService.this));
                 main.postDelayed(CallService.this::playGreeting, GREETING_AFTER_MS);
             } else if (TelephonyManager.EXTRA_STATE_IDLE.equals(state) && !state.equals(lastState)) {
                 stopGreeting();
