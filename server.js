@@ -2586,6 +2586,38 @@ async function handlePhoneLine(req, res, provider) {
   }
 }
 
+/** True when the request carries the team phone's upload secret as a bearer token. */
+function hasUploadSecret(req) {
+  const expected = String(process.env.VOICE_RECORDING_UPLOAD_SECRET || "");
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  return expected.length >= 32 && supplied.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
+}
+
+let ringTableReady = false;
+/** /api/voice/ring. POST (team phone, upload secret): the phone just answered a call. GET (anyone): when that last
+ * happened, so /greeting.html can play the greeting next to the phone. Only a time is stored, nothing about the caller. */
+async function handleRing(req, res) {
+  try {
+    if (!ringTableReady) {
+      await db.query("create table if not exists voice_ring (id int primary key, at timestamptz not null)");
+      ringTableReady = true;
+    }
+    if (req.method === "POST") {
+      if (!hasUploadSecret(req)) return sendJson(res, 401, { error: "Not authorised." });
+      const r = await db.query("insert into voice_ring (id, at) values (1, now()) on conflict (id) do update set at = now() returning at");
+      return sendJson(res, 200, { ok: true, at: r.rows[0].at });
+    }
+    if (req.method !== "GET") return sendJson(res, 405, { error: "Use GET or POST." });
+    const r = await db.query("select at, now() as now from voice_ring where id = 1");
+    res.setHeader("Cache-Control", "no-store");
+    return sendJson(res, 200, { at: r.rows[0]?.at || null, now: r.rows[0]?.now || new Date() });
+  } catch (err) {
+    console.error("voice ring failed:", err.code || err.message);
+    return sendJson(res, 500, { error: "Something went wrong on the server." });
+  }
+}
+
 /** POST /api/voice/recordings: one recorded call from the team phone. Bearer VOICE_RECORDING_UPLOAD_SECRET.
  * Gemini turns it into text, the place AI finds the trip; booked when sure, otherwise the rider gets an SMS.
  * The audio is never stored. 200 tells the phone to delete its copy; 429 and 503 tell it to try again later. */
@@ -3360,6 +3392,8 @@ const PHONE_PROVIDER_ROUTES = ["/api/voice/turn", "/api/voice/call-turn", "/api/
 const PHONE_LINE_PATH = /^\/api\/voice\/phone\/(twilio|telnyx)$/;
 // The team phone uploads recorded calls here (lib/call-recording.js), with its own bearer secret.
 const RECORDING_PATH = "/api/voice/recordings";
+// The team phone says "I just answered" here (same secret) so /greeting.html on a laptop plays the greeting.
+const RING_PATH = "/api/voice/ring";
 
 const requestHandler = async (req, res) => {
   // Inject security headers on every response (JSON, static, errors).
@@ -3381,7 +3415,7 @@ const requestHandler = async (req, res) => {
   if (pathname === "/api/calls/transcribe") return handleCallTranscribe(req, res);
   if (pathname === "/api/calls/live/token") return handleLiveToken(req, res);
   if (pathname === "/api/calls/live/quote") return handleLiveQuote(req, res);
-  if (!["/api/voice/bookings", "/api/sms/inbound", ...PHONE_PROVIDER_ROUTES].includes(pathname) && !PHONE_LINE_PATH.test(pathname) && pathname !== RECORDING_PATH &&
+  if (!["/api/voice/bookings", "/api/sms/inbound", ...PHONE_PROVIDER_ROUTES].includes(pathname) && !PHONE_LINE_PATH.test(pathname) && pathname !== RECORDING_PATH && pathname !== RING_PATH &&
       !["GET", "HEAD", "OPTIONS"].includes(req.method) && !isTrustedWrite(req)) {
     return sendJson(res, 403, { error: "Cross-site request rejected." });
   }
@@ -3401,6 +3435,7 @@ const requestHandler = async (req, res) => {
 
   if (PHONE_LINE_PATH.test(pathname)) return handlePhoneLine(req, res, PHONE_LINE_PATH.exec(pathname)[1]);
   if (pathname === RECORDING_PATH) return handleCallRecording(req, res);
+  if (pathname === RING_PATH) return handleRing(req, res);
 
   // Neon Auth (email/password) is proxied as-is; see lib/neon-auth.js.
   try {

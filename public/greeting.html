@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GoRide · play greeting on call</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 520px; margin: 32px auto; padding: 0 16px; line-height: 1.5; }
+    button { font-size: 18px; padding: 12px 18px; margin: 8px 0; width: 100%; }
+    #status { font-weight: 700; margin-top: 12px; }
+    #log { font-family: monospace; font-size: 13px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Play greeting on call</h1>
+  <p>Keep this laptop right next to the team phone with its volume up. When the GoRide Calls app answers a call,
+     this page plays your greeting out loud so the caller hears it through the phone's microphone.</p>
+  <p><label>Greeting audio: <input type="file" id="file" accept="audio/*"></label></p>
+  <button id="start" type="button">Start listening</button>
+  <button id="test" type="button">Test the greeting</button>
+  <div id="status">Not listening.</div>
+  <div id="log"></div>
+  <script src="/greeting.js" defer></script>
+</body>
+</html>
