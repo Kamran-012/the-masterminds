@@ -146,6 +146,8 @@ async function main() {
       env: {
         ...process.env,
         NODE_ENV: "test", HOST: "127.0.0.1", APP_PORT: String(port),
+        // Keep dispatch offline and deterministic: no calls to the public road router.
+        ROUTING_DISABLED: "true",
         SEED_ADMIN: "false", ALLOW_DEMO_SEED: "false", SMS_PROVIDER: "mock",
         DATABASE_URL: databaseUrl, DATABASE_URL_UNPOOLED: databaseUrl,
         NEON_AUTH_BASE_URL: "http://127.0.0.1:" + authPort,
@@ -498,6 +500,9 @@ async function main() {
     await post(port, "/api/driver/availability", driverCookie, { online: true });
     const outside = { ...trip.pickupCoords, lat: trip.pickupCoords.lat + 0.04 };
     await post(port, "/api/locations", driverCookie, outside);
+    // Moving the fixture driver 4 km north gives them a heading away from the pickup; clear it so
+    // this check is about distance bands only (heading is covered in test/road-eta.test.js).
+    await client.query("update driver_locations set heading_deg = null where phone = $1", [driverPhone]);
     for (let i = 1; i <= 3; i++) {
       const phone = "984121237" + i;
       await client.query("insert into users (name, phone, role, password_hash) values ('Other', $1, 'driver', 'fixture')", [phone]);
