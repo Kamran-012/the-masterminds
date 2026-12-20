@@ -543,6 +543,49 @@ async function main() {
     assert.equal((await pending(retry.json.id)).length, 3);
     assert.ok(!(await pending(retry.json.id)).includes(driverPhone));
     console.log("Private live tracking, immediate wider matching and offer refill after decline or offline passed.");
+    // Shared rides: a second rider going the same way joins the first booking, both pay 30% less,
+    // only the first booking is offered to drivers, and the accepting driver takes both.
+    assert.equal((await request(port, "/api/rides/" + retry.json.id, {
+      method: "PATCH", cookie: passengerCookie, body: { action: "cancel" }
+    })).status, 200);
+    const sharerCookie = await mintSessionCookie(crypto.randomUUID());
+    assert.equal((await post(port, "/api/auth/profile", sharerCookie, { name: "Sharer", accountType: "passenger", phone: "9841212360" })).status, 200);
+    const shareLead = await book(port, { vehicle: "Car", expectedFare: 205, shareRide: true });
+    assert.equal(shareLead.status, 200, shareLead.text);
+    assert.equal(shareLead.json.shareRide, true);
+    assert.equal(shareLead.json.sharedJoined, false);
+    assert.equal(shareLead.json.fare, 205);
+    const bikeShare = await post(port, "/api/rides", sharerCookie, { ...trip, shareRide: true });
+    assert.equal(bikeShare.status, 200, bikeShare.text);
+    assert.equal(bikeShare.json.shareRide, false, "bikes carry one rider and are never shared");
+    assert.equal((await request(port, "/api/rides/" + bikeShare.json.id, {
+      method: "PATCH", cookie: sharerCookie, body: { action: "cancel" }
+    })).status, 200);
+    const joiner = await post(port, "/api/rides", sharerCookie, { ...trip, vehicle: "Car", expectedFare: 205, shareRide: true });
+    assert.equal(joiner.status, 200, joiner.text);
+    assert.equal(joiner.json.sharedJoined, true);
+    assert.equal(joiner.json.fare, 144);
+    assert.equal(joiner.json.soloFare, 205);
+    assert.equal((await client.query("select fare from rides where id = $1", [shareLead.json.id])).rows[0].fare, 144);
+    assert.deepEqual(await pending(joiner.json.id), [], "a rider who joined is not offered to drivers separately");
+    await client.query("update ride_offers set status = 'cancelled' where ride_id = $1 and status = 'offered'", [shareLead.json.id]);
+    assert.equal((await post(port, "/api/driver/availability", driverCookie, { online: true })).status, 200);
+    await post(port, "/api/locations", driverCookie, trip.pickupCoords);
+    await client.query(
+      "insert into ride_offers (ride_id, driver_phone, status, expires_at) values ($1, $2, 'offered', now() + interval '1 minute') on conflict (ride_id, driver_phone) do update set status = 'offered', expires_at = excluded.expires_at",
+      [shareLead.json.id, driverPhone]
+    );
+    const sharedAccept = await request(peer, "/api/rides/" + shareLead.json.id, { method: "PATCH", cookie: driverCookie, body: { action: "accept" } });
+    assert.equal(sharedAccept.status, 200, sharedAccept.text);
+    const both = await client.query("select id, status, driver_phone, fare from rides where id = any($1::text[]) order by id", [[shareLead.json.id, joiner.json.id]]);
+    assert.deepEqual(both.rows.map(r => [r.status, r.driver_phone]), [["accepted", driverPhone], ["accepted", driverPhone]]);
+    const joinerCancel = await request(port, "/api/rides/" + joiner.json.id, { method: "PATCH", cookie: sharerCookie, body: { action: "cancel" } });
+    assert.equal(joinerCancel.status, 200, joinerCancel.text);
+    assert.equal((await client.query("select fare from rides where id = $1", [shareLead.json.id])).rows[0].fare, 205, "the other rider goes back to their own fare");
+    assert.equal((await request(port, "/api/rides/" + shareLead.json.id, {
+      method: "PATCH", cookie: passengerCookie, body: { action: "cancel" }
+    })).status, 200);
+    console.log("Shared rides: joining, split fares, one dispatch, one driver for both and fare restore passed.");
     console.log("PIN database guard, cancelled links and opt-out trip passed.");
     console.log("Private preferences, pickup PIN, locked retries, revocation and link expiry passed.");
     console.log("Dispatch, private pickup notes, chat, ride lifecycle and driver earnings passed.");
