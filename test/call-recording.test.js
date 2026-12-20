@@ -237,3 +237,20 @@ test("a recorded call uses its own model, which can be changed with GEMINI_RECOR
   await stt.transcribe({ audio: wav().toString("base64"), mimeType: "audio/wav", env: { GEMINI_API_KEY: "k" }, fetchImpl });
   assert.match(asked, /models\/gemini-3\.6-flash:generateContent/, "the call desk keeps its model");
 });
+
+test("an unclear recording logs which place was missing, without the caller's words", async () => {
+  const rec = require("../lib/call-recording");
+  const logs = [];
+  const out = await rec.handleRecording({ id: "x1", phone: "9800000001", audio: "a", mimeType: "audio/mp4", lang: "ne" }, {
+    normalizePhone: p => p,
+    transcribe: async () => ({ transcript: "Traffic Chowk bata kata jane" }),
+    firstTurn: async () => ({ action: "listen", state: { pickup: { bookingName: "Traffic Chowk" }, destination: null, asking: "destination", options: [] } }),
+    book: async () => { throw new Error("must not book"); },
+    sendSms: async () => {}, alertAdmin: async () => {},
+    log: (event, detail) => logs.push({ event, detail })
+  });
+  assert.equal(out.body.action, "unclear");
+  const entry = logs.find(l => l.event === "unclear").detail;
+  assert.deepEqual({ pickup: entry.pickup, destination: entry.destination, words: entry.words }, { pickup: "Traffic Chowk", destination: "not heard", words: 5 });
+  assert.ok(!JSON.stringify(entry).includes("kata jane"));
+});
