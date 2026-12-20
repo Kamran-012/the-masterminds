@@ -35,11 +35,6 @@ final class Store {
 
     static void setRunning(Context c, boolean on) { prefs(c).edit().putBoolean("running", on).apply(); }
 
-    /** The greeting audio the user picked (a content:// address), or "" for none. */
-    static String greeting(Context c) { return prefs(c).getString("greeting", ""); }
-
-    static void setGreeting(Context c, String uri) { prefs(c).edit().putString("greeting", uri == null ? "" : uri).apply(); }
-
     static synchronized void log(Context c, String line) {
         String time = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
         String old = prefs(c).getString("log", "");

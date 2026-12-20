@@ -53,7 +53,6 @@ public class MainActivity extends Activity {
         col.addView(button("1. Allow permissions", v -> askPermissions()));
         col.addView(button("2. Allow All files access", v -> askFilesAccess()));
         col.addView(button("3. Don't put this app to sleep", v -> askBattery()));
-        col.addView(button("4. Choose greeting audio (optional)", v -> chooseGreeting()));
         col.addView(button("Save and start", v -> start()));
         col.addView(button("Stop", v -> {
             stopService(new Intent(this, CallService.class));
@@ -96,28 +95,6 @@ public class MainActivity extends Activity {
         btn.setOnClickListener(l);
         btn.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return btn;
-    }
-
-    private static final int PICK_GREETING = 42;
-
-    private void chooseGreeting() {
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType("audio/*");
-        startActivityForResult(pick, PICK_GREETING);
-    }
-
-    @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request != PICK_GREETING || result != RESULT_OK || data == null || data.getData() == null) return;
-        Uri uri = data.getData();
-        try {
-            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (Exception ignored) {
-        }
-        Store.setGreeting(this, uri.toString());
-        Store.log(this, "Greeting chosen. It plays to every caller right after the call is answered.");
-        refresh();
     }
 
     private void askPermissions() {
